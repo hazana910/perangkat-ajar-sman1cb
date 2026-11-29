@@ -1,5 +1,5 @@
 /* ============================================================================
- * File: js/perangkat.js (v1.0)
+ * File: js/perangkat.js (v1.1)
  * 1. Dashboard + Pengaturan Mapel & Kelas Ampuan Guru (sinkron ke 02_Guru)
  * 2. Bank CP & Materi (strict per mapel & kelas ampu + pilihan Semester CP)
  * 3. Kelola TP & Olah ATP (kunci semester CP, hitung kuota kalender,
@@ -472,6 +472,21 @@ async function aiGenerateTPs() {
   const btn = document.getElementById("btnAiTP");
   btn.disabled = true; btn.textContent = "Menyusun TP...";
   try {
+    // Hitung offset sesi dari TP yang sudah ada di semester target agar Bab 2 melanjutkan pola [3, 2] secara mulus
+    let startSessionOffset = 0;
+    if (targetSemester === "Ganjil" || targetSemester === "Genap") {
+      const existingSemJp = getTpsForPair(mapel, kelas)
+        .filter(t => t.semester === targetSemester)
+        .reduce((a, b) => a + Math.round(Number(b.jp || 0)), 0);
+      if (existingSemJp > 0 && polaMasuk.length > 1) {
+        let acc = 0, idxS = 0;
+        while (acc < existingSemJp && idxS < 240) {
+          acc += polaMasuk[idxS % polaMasuk.length];
+          idxS++;
+        }
+        startSessionOffset = idxS % polaMasuk.length;
+      }
+    }
     const res = await apiPost({
       action: "aiGenerateTP",
       guru: currentUser,
@@ -485,7 +500,8 @@ async function aiGenerateTPs() {
         jpPerPekan: jpPkn,
         polaMasuk: polaMasuk,
         targetSemester: targetSemester,
-        totalAlokasiJP: totalAlokasiJP
+        totalAlokasiJP: totalAlokasiJP,
+        startSessionOffset: startSessionOffset
       }
     });
     const items = (res && res.tps) ? res.tps : [];
@@ -785,7 +801,31 @@ function autoDistributeSemesterJp() {
     if (quota <= 0) return;
 
     const n = tpsSem.length;
-    if (unit > 1 && quota >= n * unit && quota % unit === 0) {
+    const sessions = [];
+    if (pola.length > 0 && unit === 1) {
+      let acc = 0, pIdx = 0;
+      while (acc < quota && sessions.length < 240) {
+        const s = Math.min(pola[pIdx % pola.length], quota - acc);
+        sessions.push(s);
+        acc += s;
+        pIdx++;
+      }
+    }
+
+    if (sessions.length >= n) {
+      const m = sessions.length;
+      const baseS = Math.floor(m / n);
+      const remS = m % n;
+      let cursor = 0;
+      tpsSem.forEach((t, i) => {
+        const cnt = baseS + (i < remS ? 1 : 0);
+        let sumJp = 0;
+        for (let k = 0; k < cnt && cursor < m; k++) sumJp += sessions[cursor++];
+        t.jp = Math.max(1, sumJp);
+        reconcilePromesWithTp(t);
+        updatedCount++;
+      });
+    } else if (unit > 1 && quota >= n * unit && quota % unit === 0) {
       const totalUnits = Math.floor(quota / unit);
       const baseU = Math.floor(totalUnits / n);
       const remU = totalUnits % n;

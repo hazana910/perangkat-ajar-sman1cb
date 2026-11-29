@@ -1,5 +1,5 @@
 /* ============================================================================
- * File: js/kktp-promes.js (v1.0)
+ * File: js/kktp-promes.js (v1.1)
  * 1. Kelola KKTP (Skala Interval Dinamis Sekolah + Rubrik 4 Tingkat per TP + AI)
  * 2. Program Tahunan (Prota) — Kalkulator Kuota JP per (Mapel + Kelas)
  * 3. Program Semester (Promes) — Grid Pekan Terkunci per (Mapel + Kelas + Sem)
@@ -478,21 +478,33 @@ function autoDistributePromes() {
     });
   });
 
+  const pola = getPolaForPair(mapel, kls);
+  const weekQueues = slots.map(() => pola.slice());
   const newGrid = {};
   let slotIdx = 0;
-  let slotRem = jpPkn;
+
   tps.forEach(t => {
     newGrid[t.id] = {};
-    let rem = Number(t.jp || 0);
+    let rem = Math.round(Number(t.jp || 0));
     while (rem > 0 && slotIdx < slots.length) {
-      const take = Math.min(rem, slotRem);
-      newGrid[t.id][slots[slotIdx]] = String(take);
-      rem -= take;
-      slotRem -= take;
-      if (slotRem <= 0) {
+      const qWk = weekQueues[slotIdx];
+      if (!qWk || !qWk.length) {
         slotIdx++;
-        slotRem = jpPkn;
+        continue;
       }
+      const head = qWk[0];
+      const cellKey = slots[slotIdx];
+      const prevVal = Number(newGrid[t.id][cellKey] || 0);
+      if (rem >= head) {
+        newGrid[t.id][cellKey] = String(prevVal + head);
+        rem -= head;
+        qWk.shift();
+      } else {
+        newGrid[t.id][cellKey] = String(prevVal + rem);
+        qWk[0] = head - rem;
+        rem = 0;
+      }
+      if (!qWk.length) slotIdx++;
     }
   });
   perangkatData.promes[key] = newGrid;
