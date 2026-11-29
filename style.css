@@ -1,5 +1,5 @@
 /* ============================================================================
- * Perangkat Ajar Digital — SMAN 1 Cabangbungin (v1.0)
+ * Perangkat Ajar Digital — SMAN 1 Cabangbungin (v1.1)
  * File: style.css (Tema Ungu Institusional + Responsif HP + Aturan Cetak F4)
  * ============================================================================ */
 
@@ -97,6 +97,8 @@ body {
   padding-bottom: 8px; border-bottom: 1px solid var(--border);
 }
 .card h3 { margin: 0 0 8px; font-size: 0.92rem; color: var(--secondary); }
+.grid-2 > *, .grid-3 > *, .grid-4 > * { min-width: 0; }
+.flex-gap > input, .flex-gap > select { min-width: 0; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
@@ -283,11 +285,13 @@ table.promes-tbl th.sub-wk { background: var(--secondary); font-size: 0.68rem; }
 
 @page { size: 215mm 330mm; margin: 14mm 16mm; }
 @media print {
-  body { background: #fff; }
+  body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .topbar, .sidebar, .no-print, #globalAlert, #setupUrlBox { display: none !important; }
   .main { padding: 0; max-width: 100%; }
   .card { border: none; box-shadow: none; padding: 0; margin: 0; }
-  .print-sheet { border: none; padding: 0; }
+  .print-sheet, .cover-sheet, .pengesahan-sheet { border: none; box-shadow: none; border-radius: 0; }
+  .print-sheet { padding: 0; }
+  .cover-sheet, .pengesahan-sheet { min-height: 286mm; }
 }
 
 
@@ -537,4 +541,114 @@ input.login-input.login-input-search {
 }
 .loading-sub {
   margin-top: 4px; font-size: 0.8rem; color: var(--muted); line-height: 1.4;
+}
+
+
+/* ============================================================================
+ * v1.1: COVER PERANGKAT AJAR & LEMBAR PENGESAHAN (OPSI 2 — PITA SAMPING)
+ * ============================================================================ */
+.print-sheet.is-landscape {
+  overflow-x: auto;
+}
+.print-sheet.is-fullsheet {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.cover-sheet, .pengesahan-sheet {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 30px 30px 28px 46px;
+  position: relative;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  color: var(--text);
+  min-height: 620px;
+  display: flex;
+  flex-direction: column;
+}
+.cover-sheet::before, .pengesahan-sheet::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; bottom: 0;
+  width: 20px;
+  background: var(--primary);
+}
+.cover-sheet::after, .pengesahan-sheet::after {
+  content: "";
+  position: absolute;
+  top: 0; left: 24px; bottom: 0;
+  width: 3px;
+  background: var(--gold);
+}
+.cover-logo {
+  width: 82px; height: 82px; object-fit: contain; display: block;
+  margin-bottom: 18px;
+}
+.cover-kicker {
+  font-size: 9.2pt; font-weight: 700; letter-spacing: 1.2px;
+  text-transform: uppercase; color: var(--secondary); line-height: 1.5;
+}
+.cover-title {
+  margin: 12px 0 6px;
+  font-size: 22pt; font-weight: 800; color: var(--primary);
+  line-height: 1.18; text-transform: uppercase;
+  padding-bottom: 12px; border-bottom: 2.5px solid var(--gold);
+}
+.cover-meta-block {
+  margin-top: 34px;
+  font-size: 10.5pt; line-height: 1.6; color: var(--text);
+}
+.cover-meta-lbl {
+  font-size: 8.2pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.7px; color: var(--muted); margin-bottom: 3px;
+}
+.cover-footer {
+  margin-top: auto; padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 9.5pt; font-weight: 800; color: var(--primary);
+  letter-spacing: 0.5px; line-height: 1.45;
+}
+.pengesahan-title {
+  margin: 0 0 8px;
+  font-size: 16pt; font-weight: 800; color: var(--primary);
+  letter-spacing: 0.4px; padding-bottom: 8px;
+  border-bottom: 2.5px solid var(--gold);
+}
+.pengesahan-statement {
+  font-size: 9.8pt; line-height: 1.58; color: var(--text);
+  margin: 14px 0 18px;
+}
+.pengesahan-tbl {
+  width: 100%; border-collapse: collapse; font-size: 9.3pt; margin-bottom: 26px;
+}
+.pengesahan-tbl td {
+  border: 1px solid #C9B8DC; padding: 7px 10px; vertical-align: top;
+}
+.pengesahan-tbl td.pk {
+  width: 28%; background: var(--tint); font-weight: 700; color: var(--primary);
+}
+.pengesahan-tbl td.pv {
+  width: 72%; background: #fff; color: var(--text);
+}
+.pengesahan-sig-tbl {
+  width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 9.5pt;
+}
+.pengesahan-sig-tbl td {
+  border: none; padding: 4px 8px; vertical-align: top; width: 50%;
+}
+.pengesahan-pengawas {
+  margin-top: 26px; text-align: center; font-size: 9.5pt; line-height: 1.5;
+  page-break-inside: avoid;
+}
+
+@media print {
+  .print-sheet.is-fullsheet { padding: 0 !important; border: none !important; background: transparent !important; }
+  .cover-sheet, .pengesahan-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    min-height: 286mm !important;
+  }
 }
