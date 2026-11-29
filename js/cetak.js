@@ -1,5 +1,5 @@
 /* ============================================================================
- * File: js/cetak.js (v1.1.4)
+ * File: js/cetak.js (v1.1.5)
  * Cetak & Ekspor Cover Perangkat Ajar, Lembar Pengesahan (3 Pihak) & Perangkat Hulu
  * - Desain Opsi 2 persis ilustrasi (Pita Samping Ungu–Emas + Bingkai F4)
  * - Cetak PDF bersih TANPA header/footer browser (tanggal, URL, 1/1)
@@ -300,30 +300,87 @@ function getTanggalPengesahan_() {
   return `${APP_CFG.kotaTtd || 'Bekasi'}, ${bulan[now.getMonth()]} ${now.getFullYear()}`;
 }
 
-function buildSignatureTableHtml_(isLandscape) {
+function getDynamicCoverSizes_(mapelText, guruNama) {
+  const mLen = String(mapelText || "").trim().length;
+  const nLen = String(guruNama || "").trim().length;
+  let titlePt = 27;
+  if (mLen > 48) titlePt = 19;
+  else if (mLen > 36) titlePt = 22;
+  else if (mLen > 24) titlePt = 25;
+
+  let namePt = 17.5, lblPt = 14, nipPt = 13.5, subPt = 14;
+  if (nLen > 44) {
+    namePt = 13; lblPt = 12.5; nipPt = 12; subPt = 12.5;
+  } else if (nLen > 32) {
+    namePt = 14.5; lblPt = 13; nipPt = 12.5; subPt = 13;
+  } else if (nLen > 22) {
+    namePt = 16; lblPt = 13.5; nipPt = 13; subPt = 13.5;
+  }
+  return { titlePt, namePt, lblPt, nipPt, subPt };
+}
+
+function getDynamicSigFontPt_(namaLeft, namaRight, basePt) {
+  const longest = Math.max(String(namaLeft || "").length, String(namaRight || "").length);
+  if (longest > 44) return Math.max(8.4, basePt - 1.4);
+  if (longest > 34) return Math.max(8.8, basePt - 0.8);
+  return basePt;
+}
+
+function buildDynamicSigHtml_(forWord, isPengesahan) {
   const schoolName = APP_CFG.sekolah || "SMAN 1 Cabangbungin";
+  const kepsek = APP_CFG.namaKepsek || "-";
+  const nipKepsek = APP_CFG.nipKepsek || "-";
+  const guruNama = currentUser.nama || "-";
+  const nipGuru = currentUser.nip || "-";
   const tgl = getTanggalPengesahan_();
-  const wL = isLandscape ? "32%" : "46%";
-  const wM = isLandscape ? "48%" : "14%";
-  const wR = isLandscape ? "20%" : "40%";
+  const basePt = isPengesahan ? 10.5 : 9.6;
+  const fPt = getDynamicSigFontPt_(kepsek, guruNama, basePt);
+
+  if (forWord) {
+    // Tabel 2 kolom + nested table align="right" auto-width agar karakter terakhir baris terpanjang TTD Guru rata persis tepi kanan tabel di MS Word
+    const longRight = Math.max(tgl.length, 19, guruNama.length, ("NIP. " + nipGuru).length);
+    const wrapStyle = longRight > 36 ? "white-space:normal;" : "white-space:nowrap;";
+    const topMt = isPengesahan ? "14px" : "22px";
+    return `
+      <table style="width:100%;border-collapse:collapse;border:none;margin-top:${topMt};font-size:${fPt}pt;line-height:1.48;">
+        <tr>
+          <td style="width:50%;border:none;padding:0 8px 0 0;vertical-align:top;text-align:left;">
+            Mengetahui,<br>Kepala ${esc(schoolName)}<br><br><br><br>
+            <u><strong>${esc(kepsek)}</strong></u><br>
+            NIP. ${esc(nipKepsek)}
+          </td>
+          <td style="width:50%;border:none;padding:0;vertical-align:top;text-align:right;">
+            <table align="right" style="width:auto;border-collapse:collapse;border:none;font-size:${fPt}pt;line-height:1.48;">
+              <tr>
+                <td style="border:none;padding:0;text-align:left;${wrapStyle}">
+                  ${esc(tgl)}<br>Guru Mata Pelajaran<br><br><br><br>
+                  <u><strong>${esc(guruNama)}</strong></u><br>
+                  NIP. ${esc(nipGuru)}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    `;
+  }
+
+  const extraCls = isPengesahan ? " is-pengesahan" : "";
   return `
-    <table class="print-sig-tbl" style="width:100%;border-collapse:collapse;border:none;margin-top:22px;font-size:9.5pt;">
-      <tr>
-        <td style="width:${wL};border:none;padding:2px 4px;vertical-align:top;line-height:1.45;">
-          Mengetahui,<br>Kepala ${esc(schoolName)}
-          <div style="height:64px;">&nbsp;</div>
-          <u><strong>${esc(APP_CFG.namaKepsek)}</strong></u><br>
-          NIP. ${esc(APP_CFG.nipKepsek)}
-        </td>
-        <td style="width:${wM};border:none;padding:0;">&nbsp;</td>
-        <td style="width:${wR};border:none;padding:2px 4px;vertical-align:top;line-height:1.45;">
-          ${esc(tgl)}<br>Guru Mata Pelajaran
-          <div style="height:64px;">&nbsp;</div>
-          <u><strong>${esc(currentUser.nama)}</strong></u><br>
-          NIP. ${esc(currentUser.nip || '-')}
-        </td>
-      </tr>
-    </table>
+    <div class="sig-row-dynamic${extraCls}" style="font-size:${fPt}pt;">
+      <div class="sig-col-left">
+        Mengetahui,<br>Kepala ${esc(schoolName)}
+        <div class="sig-gap"></div>
+        <u><strong>${esc(kepsek)}</strong></u><br>
+        NIP. ${esc(nipKepsek)}
+      </div>
+      <div class="sig-col-right">
+        ${esc(tgl)}<br>Guru Mata Pelajaran
+        <div class="sig-gap"></div>
+        <u><strong>${esc(guruNama)}</strong></u><br>
+        NIP. ${esc(nipGuru)}
+      </div>
+    </div>
   `;
 }
 
@@ -332,7 +389,9 @@ function renderCoverHtml_(p, forWord) {
   const schoolName = APP_CFG.sekolah || "SMAN 1 Cabangbungin";
   const kabKota = APP_CFG.kabupatenKota || "Kabupaten Bekasi";
   const tp = APP_CFG.tahunPelajaran || "2026/2027";
+  const guruNama = currentUser.nama || "-";
   const nipGuru = currentUser.nip || "-";
+  const sz = getDynamicCoverSizes_(p.mapel, guruNama);
 
   if (forWord) {
     return `
@@ -340,21 +399,21 @@ function renderCoverHtml_(p, forWord) {
         <tr>
           <td rowspan="3" style="width:18mm;height:29.5cm;background:#4A1D6E;border-right:3pt solid #B8860B;padding:0;">&nbsp;</td>
           <td style="height:11.5cm;padding:18mm 17mm 4mm 17mm;vertical-align:top;font-family:Arial,sans-serif;color:#1F2937;border:none;">
-            <img src="${esc(imgSrc)}" width="104" height="104" alt="Logo" style="display:block;margin-bottom:16px;" />
-            <div style="font-size:11pt;font-weight:bold;color:#2E1049;letter-spacing:0.8px;line-height:1.45;">PERANGKAT AJAR<br>KURIKULUM MERDEKA</div>
-            <div style="font-size:25pt;font-weight:bold;color:#4A1D6E;margin:24px 0 0;padding-bottom:12px;border-bottom:2.5pt solid #B8860B;line-height:1.15;">${esc(p.mapel.toUpperCase())}</div>
+            <img src="${esc(imgSrc)}" width="108" height="108" alt="Logo" style="display:block;margin-bottom:16px;" />
+            <div style="font-size:12pt;font-weight:bold;color:#2E1049;letter-spacing:0.8px;line-height:1.45;">PERANGKAT AJAR<br>KURIKULUM MERDEKA</div>
+            <div style="font-size:${sz.titlePt}pt;font-weight:bold;color:#4A1D6E;margin:24px 0 0;padding-bottom:12px;border-bottom:2.5pt solid #B8860B;line-height:1.15;">${esc(p.mapel.toUpperCase())}</div>
           </td>
         </tr>
         <tr>
-          <td style="height:12.5cm;padding:6mm 17mm;vertical-align:middle;text-align:center;font-family:Arial,sans-serif;font-size:11.5pt;line-height:1.6;color:#1F2937;border:none;">
-            <div style="color:#4B5563;">Disusun oleh:</div>
-            <div style="font-size:12.5pt;"><strong>${esc(currentUser.nama)}</strong></div>
-            <div>NIP. ${esc(nipGuru)}</div>
-            <div style="margin-top:16px;">Kelas ${esc(p.kelas)} (${esc(p.fase)})<br>Tahun Pelajaran ${esc(tp)}</div>
+          <td style="height:12.5cm;padding:6mm 14mm;vertical-align:middle;text-align:center;font-family:Arial,sans-serif;line-height:1.58;color:#1F2937;border:none;">
+            <div style="font-size:${sz.lblPt}pt;color:#374151;margin-bottom:4px;">Disusun oleh:</div>
+            <div style="font-size:${sz.namePt}pt;font-weight:bold;color:#1F2937;line-height:1.3;">${esc(guruNama)}</div>
+            <div style="font-size:${sz.nipPt}pt;margin-top:3px;">NIP. ${esc(nipGuru)}</div>
+            <div style="font-size:${sz.subPt}pt;margin-top:20px;line-height:1.55;">Kelas ${esc(p.kelas)} (${esc(p.fase)})<br>Tahun Pelajaran ${esc(tp)}</div>
           </td>
         </tr>
         <tr>
-          <td style="height:5.2cm;padding:4mm 17mm 16mm 17mm;vertical-align:bottom;font-family:Arial,sans-serif;font-size:12pt;font-weight:bold;color:#2E1049;line-height:1.45;border:none;">
+          <td style="height:5.2cm;padding:4mm 17mm 16mm 17mm;vertical-align:bottom;font-family:Arial,sans-serif;font-size:13pt;font-weight:bold;color:#2E1049;line-height:1.45;border:none;">
             ${esc(schoolName.toUpperCase())}<br>${esc(kabKota.toUpperCase())}
           </td>
         </tr>
@@ -370,16 +429,16 @@ function renderCoverHtml_(p, forWord) {
           <td class="opsi2-top-td">
             <img class="cover-logo" src="${esc(imgSrc)}" alt="Logo ${esc(schoolName)}" onerror="this.style.display='none'" />
             <div class="cover-kicker">PERANGKAT AJAR<br>KURIKULUM MERDEKA</div>
-            <h2 class="cover-title">${esc(p.mapel)}</h2>
+            <h2 class="cover-title" style="font-size:${sz.titlePt}pt;">${esc(p.mapel)}</h2>
           </td>
         </tr>
         <tr>
           <td class="opsi2-mid-td">
             <div class="cover-middle">
-              <div class="cover-middle-lbl">Disusun oleh:</div>
-              <div class="cover-middle-name">${esc(currentUser.nama)}</div>
-              <div>NIP. ${esc(nipGuru)}</div>
-              <div class="cover-middle-sub">
+              <div class="cover-middle-lbl" style="font-size:${sz.lblPt}pt;">Disusun oleh:</div>
+              <div class="cover-middle-name" style="font-size:${sz.namePt}pt;">${esc(guruNama)}</div>
+              <div class="cover-middle-nip" style="font-size:${sz.nipPt}pt;">NIP. ${esc(nipGuru)}</div>
+              <div class="cover-middle-sub" style="font-size:${sz.subPt}pt;">
                 Kelas ${esc(p.kelas)} (${esc(p.fase)})<br>
                 Tahun Pelajaran ${esc(tp)}
               </div>
@@ -400,8 +459,6 @@ function renderPengesahanHtml_(p, forWord) {
   const schoolName = APP_CFG.sekolah || "SMAN 1 Cabangbungin";
   const tp = APP_CFG.tahunPelajaran || "2026/2027";
   const nipGuru = currentUser.nip || "-";
-  const kepsek = APP_CFG.namaKepsek || "-";
-  const nipKepsek = APP_CFG.nipKepsek || "-";
   const namaPengawas = String(APP_CFG.namaPengawas || "").trim();
   const nipPengawas = String(APP_CFG.nipPengawas || "").trim();
   const pengawasWeb1 = namaPengawas
@@ -416,18 +473,17 @@ function renderPengesahanHtml_(p, forWord) {
   const pengawasWord2 = nipPengawas
     ? `NIP. ${esc(nipPengawas)}`
     : `NIP. ______________________________`;
-  const tgl = getTanggalPengesahan_();
   const statement = `Perangkat Ajar ini telah diperiksa dan disahkan untuk digunakan dalam pelaksanaan pembelajaran mata pelajaran <strong>${esc(p.mapel)}</strong> Kelas <strong>${esc(p.kelas)}</strong> (${esc(p.fase)}) pada <strong>${esc(schoolName)}</strong>.`;
 
   if (forWord) {
     return `
       <table style="width:100%;border-collapse:collapse;border:2pt solid #2E1049;">
         <tr>
-          <td style="width:19mm;height:29.8cm;background:#4A1D6E;border-right:3pt solid #B8860B;padding:0;">&nbsp;</td>
-          <td style="padding:20mm 18mm 18mm 18mm;vertical-align:top;font-family:Arial,sans-serif;color:#1F2937;">
-            <div style="font-size:19pt;font-weight:bold;color:#4A1D6E;padding-bottom:9px;border-bottom:2.5pt solid #B8860B;margin-bottom:16px;">LEMBAR PENGESAHAN</div>
+          <td style="width:18mm;height:29.5cm;background:#4A1D6E;border-right:3pt solid #B8860B;padding:0;">&nbsp;</td>
+          <td style="padding:18mm 17mm 16mm 17mm;vertical-align:top;font-family:Arial,sans-serif;color:#1F2937;">
+            <div style="font-size:20pt;font-weight:bold;color:#4A1D6E;padding-bottom:9px;border-bottom:2.5pt solid #B8860B;margin-bottom:16px;">LEMBAR PENGESAHAN</div>
             <p style="font-size:10.8pt;line-height:1.6;margin:10px 0 22px;text-align:justify;">${statement}</p>
-            <table style="width:100%;border-collapse:collapse;font-size:10.2pt;margin-bottom:32px;">
+            <table style="width:100%;border-collapse:collapse;font-size:10.3pt;margin-bottom:34px;">
               <tr><td style="width:31%;background:#F4EFFA;font-weight:bold;color:#4A1D6E;border:1pt solid #4A1D6E;padding:8px 11px;">Satuan Pendidikan</td><td style="border:1pt solid #4A1D6E;padding:8px 11px;">${esc(schoolName)}</td></tr>
               <tr><td style="background:#F4EFFA;font-weight:bold;color:#4A1D6E;border:1pt solid #4A1D6E;padding:8px 11px;">Mata Pelajaran</td><td style="border:1pt solid #4A1D6E;padding:8px 11px;">${esc(p.mapel)}</td></tr>
               <tr><td style="background:#F4EFFA;font-weight:bold;color:#4A1D6E;border:1pt solid #4A1D6E;padding:8px 11px;">Fase / Kelas</td><td style="border:1pt solid #4A1D6E;padding:8px 11px;">${esc(p.fase)} / Kelas ${esc(p.kelas)}</td></tr>
@@ -435,18 +491,10 @@ function renderPengesahanHtml_(p, forWord) {
               <tr><td style="background:#F4EFFA;font-weight:bold;color:#4A1D6E;border:1pt solid #4A1D6E;padding:8px 11px;">Guru Penyusun</td><td style="border:1pt solid #4A1D6E;padding:8px 11px;">${esc(currentUser.nama)}</td></tr>
               <tr><td style="background:#F4EFFA;font-weight:bold;color:#4A1D6E;border:1pt solid #4A1D6E;padding:8px 11px;">NIP</td><td style="border:1pt solid #4A1D6E;padding:8px 11px;">${esc(nipGuru)}</td></tr>
             </table>
-            <table style="width:100%;border-collapse:collapse;border:none;font-size:10pt;line-height:1.45;">
+            ${buildDynamicSigHtml_(true, true)}
+            <table style="width:100%;border-collapse:collapse;border:none;font-size:10.3pt;margin-top:42px;line-height:1.48;">
               <tr>
-                <td style="width:44%;border:none;padding:0;vertical-align:top;">Mengetahui,<br>Kepala ${esc(schoolName)}<br><br><br><br><u><strong>${esc(kepsek)}</strong></u><br>NIP. ${esc(nipKepsek)}</td>
-                <td style="width:16%;border:none;padding:0;">&nbsp;</td>
-                <td style="width:40%;border:none;padding:0;vertical-align:top;">${esc(tgl)}<br>Guru Mata Pelajaran<br><br><br><br><u><strong>${esc(currentUser.nama)}</strong></u><br>NIP. ${esc(nipGuru)}</td>
-              </tr>
-            </table>
-            <table style="width:100%;border-collapse:collapse;border:none;font-size:10pt;margin-top:34px;line-height:1.45;">
-              <tr>
-                <td style="width:27%;border:none;padding:0;">&nbsp;</td>
-                <td style="width:46%;border:none;text-align:left;padding:0;">Mengesahkan,<br>Pengawas Sekolah<br><br><br><br>${pengawasWord1}<br>${pengawasWord2}</td>
-                <td style="width:27%;border:none;padding:0;">&nbsp;</td>
+                <td style="border:none;text-align:center;padding:0;">Mengesahkan,<br>Pengawas Sekolah<br><br><br><br>${pengawasWord1}<br>${pengawasWord2}</td>
               </tr>
             </table>
           </td>
@@ -462,39 +510,21 @@ function renderPengesahanHtml_(p, forWord) {
           <td class="opsi2-stripe-td">&nbsp;</td>
           <td class="opsi2-full-td">
             <h2 class="pengesahan-title">LEMBAR PENGESAHAN</h2>
-          <p class="pengesahan-statement">${statement}</p>
-          <table class="pengesahan-tbl">
-            <tr><td class="pk">Satuan Pendidikan</td><td class="pv">${esc(schoolName)}</td></tr>
-            <tr><td class="pk">Mata Pelajaran</td><td class="pv">${esc(p.mapel)}</td></tr>
-            <tr><td class="pk">Fase / Kelas</td><td class="pv">${esc(p.fase)} / Kelas ${esc(p.kelas)}</td></tr>
-            <tr><td class="pk">Tahun Pelajaran</td><td class="pv">${esc(tp)}</td></tr>
-            <tr><td class="pk">Guru Penyusun</td><td class="pv">${esc(currentUser.nama)}</td></tr>
-            <tr><td class="pk">NIP</td><td class="pv">${esc(nipGuru)}</td></tr>
-          </table>
-          <table class="pengesahan-sig-tbl">
-            <tr>
-              <td style="width:44%;">
-                Mengetahui,<br>Kepala ${esc(schoolName)}
-                <div class="sig-gap"></div>
-                <u><strong>${esc(kepsek)}</strong></u><br>
-                NIP. ${esc(nipKepsek)}
-              </td>
-              <td style="width:16%;"></td>
-              <td style="width:40%;">
-                ${esc(tgl)}<br>Guru Mata Pelajaran
-                <div class="sig-gap"></div>
-                <u><strong>${esc(currentUser.nama)}</strong></u><br>
-                NIP. ${esc(nipGuru)}
-              </td>
-            </tr>
-          </table>
-          <div class="pengesahan-pengawas">
-            <div class="pengesahan-pengawas-inner">
+            <p class="pengesahan-statement">${statement}</p>
+            <table class="pengesahan-tbl">
+              <tr><td class="pk">Satuan Pendidikan</td><td class="pv">${esc(schoolName)}</td></tr>
+              <tr><td class="pk">Mata Pelajaran</td><td class="pv">${esc(p.mapel)}</td></tr>
+              <tr><td class="pk">Fase / Kelas</td><td class="pv">${esc(p.fase)} / Kelas ${esc(p.kelas)}</td></tr>
+              <tr><td class="pk">Tahun Pelajaran</td><td class="pv">${esc(tp)}</td></tr>
+              <tr><td class="pk">Guru Penyusun</td><td class="pv">${esc(currentUser.nama)}</td></tr>
+              <tr><td class="pk">NIP</td><td class="pv">${esc(nipGuru)}</td></tr>
+            </table>
+            ${buildDynamicSigHtml_(false, true)}
+            <div class="pengesahan-pengawas">
               Mengesahkan,<br>Pengawas Sekolah
               <div class="sig-gap"></div>
               ${pengawasWeb1}<br>${pengawasWeb2}
             </div>
-          </div>
           </td>
         </tr>
       </table>
@@ -566,7 +596,7 @@ function buildWordBodyHtml_(p) {
     ? `<table style="width:100%;border-collapse:collapse;margin-bottom:10px;"><tr><td style="background:#F4EFFA;border-left:3pt solid #4A1D6E;border-top:none;border-right:none;border-bottom:none;padding:6px 10px;font-size:8.4pt;">${esc(p.summaryNote)}</td></tr></table>`
     : "";
 
-  const sigHtml = withTTD ? buildSignatureTableHtml_(isLandscape) : "";
+  const sigHtml = withTTD ? buildDynamicSigHtml_(true, false) : "";
 
   return `
     <table style="width:100%;border-collapse:collapse;border-bottom:2pt solid #4A1D6E;margin-bottom:10px;">
@@ -670,7 +700,7 @@ function renderHuluPreview() {
     </table>
     ${p.summaryNote ? `<div style="background:#F4EFFA;border-left:4px solid #4A1D6E;padding:6px 10px;font-size:8.4pt;margin-bottom:10px;">${esc(p.summaryNote)}</div>` : ''}
     ${tablesHtml}
-    ${withTTD ? buildSignatureTableHtml_(isLandscape) : ''}
+    ${withTTD ? buildDynamicSigHtml_(false, false) : ''}
   `;
 
   // Bungkus dengan .print-margin-tbl agar saat cetak (@page margin:0) setiap halaman tetap punya margin kertas rapi tanpa header/footer browser
