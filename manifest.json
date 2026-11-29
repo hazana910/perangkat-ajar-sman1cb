@@ -1,0 +1,16 @@
+{
+  "name": "Perangkat Ajar Digital \u2014 SMAN 1 Cabangbungin",
+  "short_name": "Perangkat Ajar",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#4A1D6E",
+  "theme_color": "#4A1D6E",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

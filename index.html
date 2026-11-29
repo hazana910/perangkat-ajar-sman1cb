@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perangkat Ajar Digital — SMAN 1 Cabangbungin</title>
+  <meta name="theme-color" content="#4A1D6E" />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css?v=102" />
+</head>
+<body>
+
+<div id="appTopbar" class="topbar hidden">
+  <div class="topbar-left">
+    <button id="btnMenuToggle" class="menu-toggle hidden" onclick="toggleSidebar()" aria-label="Menu">☰</button>
+    <img id="topbarLogo" class="topbar-logo" src="logo.png" alt="Logo SMAN 1 Cabangbungin" />
+    <div class="brand">
+      <h1 id="hdrSekolah">Perangkat Ajar Digital — SMAN 1 Cabangbungin</h1>
+    </div>
+  </div>
+  <div id="userBar" class="topbar-right hidden">
+    <span id="lblServerStatus" class="pill pill-conn pill-online" title="Status koneksi ke server"><span class="conn-dot"></span>Terhubung</span>
+    <span id="lblUserName" class="pill">Guru</span>
+    <button class="btn btn-sm btn-secondary" onclick="logout()">Keluar</button>
+  </div>
+</div>
+
+<div id="sidebarBackdrop" class="sidebar-backdrop hidden" onclick="toggleSidebar(false)"></div>
+
+<!-- SETUP URL BACKEND -->
+<div id="setupUrlBox" class="config-bar hidden" style="max-width:680px;margin:16px auto;">
+  <strong>URL Web App Google Apps Script belum dipasang.</strong>
+  <div class="flex-gap" style="margin-top:8px;">
+    <input type="text" id="inputApiUrl" placeholder="Tempel URL Web App (/exec) di sini..." style="flex:1;min-width:220px;" />
+    <button class="btn btn-primary btn-sm" onclick="saveLocalApiUrl()">Simpan & Hubungkan</button>
+  </div>
+</div>
+
+<div id="globalAlertWrap" class="hidden" style="max-width:1120px;margin:10px auto 0;padding:0 14px;">
+  <div id="globalAlert" class="alert"></div>
+</div>
+
+<!-- LOGIN VIEW (1CB-STYLE PURPLE BOTTOM SHEET — RINGAN MURNI CSS) -->
+<div id="loginView" class="login-screen">
+  <div class="login-card-shell">
+    <div class="login-hero">
+      <div class="login-logo-wrap">
+        <img id="loginLogo" class="login-logo" src="logo.png" alt="Logo SMAN 1 Cabangbungin" />
+      </div>
+      <div class="login-hero-text">
+        <h1 id="loginAppTitle">Perangkat Ajar Digital</h1>
+        <div id="loginSchoolName" class="login-school">SMAN 1 Cabangbungin</div>
+      </div>
+    </div>
+
+    <div class="login-sheet">
+      <div class="login-sheet-bar"></div>
+      <h2 class="login-sheet-title">Masuk Sistem</h2>
+
+      <div id="loginAlert" class="alert"></div>
+
+      <div class="field">
+        <label for="loginGuruSearch">Nama Guru</label>
+        <input type="hidden" id="loginGuru" />
+        <div class="guru-picker" id="guruPickerWrap">
+          <span class="guru-search-ico">🔍</span>
+          <input type="text" id="loginGuruSearch" class="login-input login-input-search"
+                 placeholder="Ketik atau pilih nama Anda..."
+                 autocomplete="off"
+                 onfocus="openGuruDropdown()"
+                 oninput="filterLoginGuru()"
+                 onkeydown="onGuruSearchKeydown(event)" />
+          <button type="button" id="btnClearGuru" class="guru-clear-btn hidden" onclick="clearLoginGuru()" aria-label="Hapus pilihan">✕</button>
+          <div id="loginGuruList" class="guru-dropdown hidden"></div>
+        </div>
+        <div id="loginGuruStatus" class="helper">Memuat daftar guru...</div>
+      </div>
+
+      <div class="field">
+        <label for="loginPin">PIN Akses</label>
+        <div class="pin-wrap">
+          <input type="password" id="loginPin" class="login-input"
+                 inputmode="numeric"
+                 autocomplete="current-password"
+                 placeholder="Masukkan PIN"
+                 onkeydown="if(event.key==='Enter') doLogin()" />
+          <button type="button" id="btnTogglePin" class="pin-eye-btn" onclick="togglePinVisibility()" aria-label="Tampilkan PIN">👁️</button>
+        </div>
+      </div>
+
+      <button id="btnLogin" class="btn btn-primary login-submit-btn" onclick="doLogin()">Masuk</button>
+
+      <div class="login-help">Kendala login atau lupa PIN? Hubungi <strong>Admin Kurikulum</strong>.</div>
+      <div class="login-ver">v1.0</div>
+    </div>
+  </div>
+</div>
+
+<!-- APP LAYOUT -->
+<div id="appLayout" class="layout hidden">
+  <aside id="sidebar" class="sidebar">
+    <div class="nav-group">Menu Utama</div>
+    <button class="nav-item active" data-view="dashboard" onclick="goView('dashboard')">📊 Dashboard</button>
+    <button class="nav-item" data-view="bankcp" onclick="goView('bankcp')">📚 Bank CP & Materi</button>
+    <button class="nav-item" data-view="tpatp" onclick="goView('tpatp')">🧩 Kelola TP & Olah ATP</button>
+    <button class="nav-item" data-view="kktp" onclick="goView('kktp')">🎯 Kelola KKTP</button>
+    <button class="nav-item" data-view="protapromes" onclick="goView('protapromes')">📅 Prota & Promes</button>
+    <button class="nav-item" data-view="cetakhulu" onclick="goView('cetakhulu')">🖨️ Cetak Perangkat Hulu</button>
+
+    <div class="nav-group">Modul Ajar & LKPD</div>
+    <button class="nav-item" data-view="modul" onclick="goView('modul')">✨ Monitoring & Modul</button>
+
+    <div id="navKurGroup" class="nav-group hidden">Admin Sekolah</div>
+    <button id="navKurBtn" class="nav-item hidden" data-view="kurikulum" onclick="goView('kurikulum')">🏛️ Panel Kurikulum</button>
+  </aside>
+
+  <main class="main">
+    <!-- ==================== 1. DASHBOARD ==================== -->
+    <section id="view-dashboard">
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <h2 style="border:none;padding:0;margin:0;" id="dashWelcome">Selamat Datang</h2>
+            <div class="helper" id="dashMeta">Mata Pelajaran & Tahun Pelajaran</div>
+          </div>
+          <div class="flex-gap">
+            <button class="btn btn-primary btn-sm" onclick="goView('modul')">+ Buat Modul Ajar</button>
+            <button class="btn btn-secondary btn-sm" onclick="goView('tpatp')">Susun TP / ATP</button>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-top:14px;">
+          <div class="stat-card"><div class="lbl">Bank CP Ampuan</div><div class="val" id="stCP">0</div><div class="sub">Sesuai mapel Anda</div></div>
+          <div class="stat-card"><div class="lbl">Total TP / ATP</div><div class="val" id="stTP">0</div><div class="sub">Lintas mapel & kelas</div></div>
+          <div class="stat-card"><div class="lbl">Total Alokasi JP</div><div class="val" id="stJP">0 JP</div><div class="sub" id="stJPSub">Tersusun di Prota</div></div>
+          <div class="stat-card"><div class="lbl">Modul Ajar Selesai</div><div class="val" id="stModul">0</div><div class="sub" id="stModulSub">Tersimpan di Drive</div></div>
+        </div>
+      </div>
+
+      <!-- PENGATURAN MAPEL & KELAS AMPUAN GURU -->
+      <div class="card">
+        <div class="row-between" style="margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Mapel & Kelas yang Saya Ampu (Sinkron ke Database Sekolah)</h2>
+            <div class="helper">Pilih mata pelajaran dari daftar resmi sekolah beserta jenjang kelas yang Anda ajar. Seluruh menu kerja otomatis terfilter sesuai pasangan Mapel & Kelas di bawah ini.</div>
+          </div>
+          <button id="btnSaveAmpuan" class="btn btn-success btn-sm" onclick="saveAmpuanToServer()">💾 Simpan Profil Ampuan</button>
+        </div>
+        <div class="grid-2" style="align-items:end;background:#FAF7FD;padding:10px;border-radius:9px;border:1px solid var(--border);margin-bottom:10px;">
+          <div class="field" style="margin:0;">
+            <label>Pilih Mata Pelajaran Resmi</label>
+            <select id="ampMapelSelect"></select>
+          </div>
+          <div class="field" style="margin:0;">
+            <label>Kelas yang Diajar untuk Mapel Ini</label>
+            <div class="flex-gap">
+              <label class="check-pill"><input type="checkbox" id="ampKlsX" /> Kelas X</label>
+              <label class="check-pill"><input type="checkbox" id="ampKlsXI" /> Kelas XI</label>
+              <label class="check-pill"><input type="checkbox" id="ampKlsXII" /> Kelas XII</label>
+              <button type="button" class="btn btn-primary btn-sm" onclick="addAmpuanItem()">+ Tambah</button>
+            </div>
+          </div>
+        </div>
+        <div id="noAmpuanAlert" class="alert alert-err hidden" style="margin-bottom:10px;">⚠️ Anda belum mengatur Mapel & Kelas Ampuan. Pilih mata pelajaran dan centang kelas yang Anda ajar di atas, klik <strong>+ Tambah</strong>, lalu klik <strong>💾 Simpan Profil Ampuan</strong> sebelum membuka menu lain.</div>
+        <div id="ampuanListWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>Alur Kerja Cepat (Hulu ke Hilir)</h2>
+        <div class="grid-3">
+          <div class="stat-card">
+            <div class="lbl">Langkah 1</div>
+            <div style="font-weight:700;color:var(--primary);margin:3px 0;">Pilih / Tambah CP</div>
+            <div class="helper">Ambil CP dari Bank CP sekolah sesuai mapel Anda (sekali input bisa dipakai satu rumpun MGMP).</div>
+            <button class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="goView('bankcp')">Buka Bank CP</button>
+          </div>
+          <div class="stat-card">
+            <div class="lbl">Langkah 2</div>
+            <div style="font-weight:700;color:var(--primary);margin:3px 0;">TP → ATP → KKTP → Prota/Promes</div>
+            <div class="helper">Pecah CP jadi TP (AI/manual), geser urutan ATP, susun rubrik KKTP, lalu plot JP Prota & Promes.</div>
+            <button class="btn btn-secondary btn-sm" style="margin-top:8px;" onclick="goView('tpatp')">Buka TP & ATP</button>
+          </div>
+          <div class="stat-card">
+            <div class="lbl">Langkah 3</div>
+            <div style="font-weight:700;color:var(--primary);margin:3px 0;">Cetak Hulu, Modul & Arsip</div>
+            <div class="helper">Cetak perangkat F4, kirim ke Arsip Sekolah, dan buat Modul Ajar + LKPD 1-klik dari Monitoring TP.</div>
+            <button class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="goView('modul')">Buka Monitoring</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Ringkasan Kalender Pendidikan Aktif (Terkunci Satu Pintu — Per Jenjang)</h2>
+        <div class="tbl-wrap">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th>Semester</th>
+                <th style="text-align:center;">Total Pekan</th>
+                <th style="text-align:center;">Efektif Kls X</th>
+                <th style="text-align:center;">Efektif Kls XI</th>
+                <th style="text-align:center;">Efektif Kls XII</th>
+                <th>Agenda Utama</th>
+              </tr>
+            </thead>
+            <tbody id="dashKalBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. BANK CP & MATERI ==================== -->
+    <section id="view-bankcp" class="hidden">
+      <div class="card">
+        <h2 id="cpFormTitle">Tambah / Edit Bank CP & Ringkasan Materi</h2>
+        <input type="hidden" id="cpEditId" />
+        <div class="grid-4">
+          <div class="field">
+            <label>Mata Pelajaran *</label>
+            <select id="cpMapel" onchange="onCpMapelChange()"></select>
+          </div>
+          <div class="field">
+            <label>Fase / Kelas *</label>
+            <select id="cpFaseKelas"></select>
+          </div>
+          <div class="field">
+            <label>Semester CP *</label>
+            <select id="cpSemester">
+              <option value="Ganjil">Semester Ganjil</option>
+              <option value="Genap">Semester Genap</option>
+              <option value="Ganjil & Genap">Ganjil & Genap (1 Tahun)</option>
+            </select>
+          </div>
+          <div class="field"><label>Elemen</label><input type="text" id="cpElemen" placeholder="Contoh: Aljabar / Akidah" /></div>
+        </div>
+        <div class="field">
+          <div class="row-between">
+            <label style="margin:0;">Teks CP Resmi *</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="cleanTextarea('cpTeks')">Rapikan Copas PDF</button>
+          </div>
+          <textarea id="cpTeks" style="margin-top:4px;"></textarea>
+        </div>
+        <div class="field">
+          <div class="row-between">
+            <label style="margin:0;">Ringkasan Materi / Daftar Bab (Pagar Materi AI)</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="cleanTextarea('cpRingkasan')">Rapikan Copas PDF</button>
+          </div>
+          <textarea id="cpRingkasan" style="margin-top:4px;" placeholder="Tempel poin-poin bab, dalil, atau rumus kunci..."></textarea>
+        </div>
+        <div class="flex-gap">
+          <button class="btn btn-primary" id="btnSaveCP" onclick="saveCP(this)">Simpan ke Bank CP</button>
+          <button class="btn btn-secondary" onclick="resetCPForm()">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <h2 style="margin:0;border:none;padding:0;">Daftar Bank CP (Sesuai Mapel Ampuan)</h2>
+          <div class="flex-gap">
+            <select id="filterCPMapel" style="width:auto;min-width:190px;" onchange="renderBankCP()"></select>
+            <input type="text" id="searchCP" placeholder="Cari elemen / isi..." style="max-width:190px;" oninput="renderBankCP()" />
+          </div>
+        </div>
+        <div id="bankCPList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. KELOLA TP & OLAH ATP ==================== -->
+    <section id="view-tpatp" class="hidden">
+      <div class="card">
+        <h2>Bantu Pecah CP menjadi TP (Otomatis AI) atau Tambah Manual</h2>
+        <div class="grid-4">
+          <div class="field">
+            <label>Mata Pelajaran</label>
+            <select id="tpMapel" onchange="onTpMapelChange()"></select>
+          </div>
+          <div class="field">
+            <label>Kelas</label>
+            <select id="tpKelas" onchange="onTpKelasChange()"></select>
+          </div>
+          <div class="field">
+            <label>JP/Pekan (Sinkron Prota)</label>
+            <input type="number" id="tpJpPekan" value="3" min="1" max="10" onchange="onPairScheduleChange('tp')" />
+          </div>
+          <div class="field">
+            <label>Pola Masuk/Pekan</label>
+            <input type="text" id="tpPolaMasuk" value="3" placeholder="Misal: 2, 2 atau 3, 2" onchange="onPairPolaChange('tp')" />
+          </div>
+        </div>
+
+        <div id="tpQuotaSummary" class="quota-bar" style="margin-top:4px;">
+          <div class="quota-item"><div class="ql">Ganjil (Terpakai / Kuota)</div><div class="qv" id="tpQGanjil">0 / 0 JP</div><div class="helper" id="tpQGanjilSub">Sisa 0 JP</div></div>
+          <div class="quota-item"><div class="ql">Genap (Terpakai / Kuota)</div><div class="qv" id="tpQGenap">0 / 0 JP</div><div class="helper" id="tpQGenapSub">Sisa 0 JP</div></div>
+          <div class="quota-item"><div class="ql">Total Setahun</div><div class="qv" id="tpQTotal">0 / 0 JP</div><div class="helper" id="tpQTotalSub">Pola: 3 JP</div></div>
+          <div class="quota-item"><div class="ql">Status Kuota</div><div class="qv" id="tpQStatus" style="font-size:0.9rem;">-</div><div class="helper" id="tpQStatusSub">Mengikuti kalender</div></div>
+        </div>
+
+        <div class="grid-4">
+          <div class="field">
+            <label>Pilih CP Acuan (Sesuai Mapel & Kelas)</label>
+            <select id="tpPickCP" onchange="onTpPickCPChange()"></select>
+          </div>
+          <div class="field">
+            <label>Semester Target Pecah CP</label>
+            <select id="tpAiSemester" onchange="syncAiQuotaCap()">
+              <option value="Ganjil">Semester Ganjil</option>
+              <option value="Genap">Semester Genap</option>
+              <option value="Ganjil & Genap">Ganjil & Genap</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Alokasi JP untuk CP Ini (Maks. Sisa)</label>
+            <input type="number" id="tpAiTotalJP" value="18" min="1" max="120" oninput="clampAiTotalJP()" />
+            <div id="tpAiCapHint" class="helper">Maksimal sesuai sisa kuota</div>
+          </div>
+          <div class="field">
+            <label>Jumlah TP (untuk AI)</label>
+            <div class="flex-gap">
+              <input type="number" id="tpAiCount" value="3" min="1" max="14" style="max-width:68px;" />
+              <button id="btnAiTP" class="btn btn-gold btn-sm" onclick="aiGenerateTPs()">✨ Pecah CP</button>
+            </div>
+          </div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:10px 0;" />
+        <h3>Tambah / Edit 1 TP Manual</h3>
+        <input type="hidden" id="tpEditId" />
+        <div class="grid-4">
+          <div class="field"><label>Kode TP</label><input type="text" id="tpKode" placeholder="XII.1" /></div>
+          <div class="field"><label>Elemen</label><input type="text" id="tpElemen" placeholder="Contoh: Elemen 1" /></div>
+          <div class="field">
+            <label>Taksonomi SOLO</label>
+            <select id="tpSolo">
+              <option value="Unistructural">Unistructural</option>
+              <option value="Multistructural">Multistructural</option>
+              <option value="Relational" selected>Relational</option>
+              <option value="Extended Abstract">Extended Abstract</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Semester & JP</label>
+            <div class="flex-gap">
+              <select id="tpSem" style="flex:1;" onchange="updateManualTpQuotaHint()"><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select>
+              <input type="number" id="tpJP" value="6" min="1" max="120" style="width:68px;" oninput="clampManualTpJP()" />
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Materi Pokok / Judul Bab *</label><input type="text" id="tpMateri" placeholder="Masukkan topik pembelajaran" /></div>
+          <div class="field"><label>Rumusan Tujuan Pembelajaran (TP) *</label><input type="text" id="tpRumusan" placeholder="Peserta didik mampu menganalisis..." /></div>
+        </div>
+        <div class="flex-gap">
+          <button id="btnSaveManualTP" class="btn btn-primary" onclick="saveManualTP(this)">Simpan TP</button><span id="manualTpQuotaHint" class="helper" style="margin:0;"></span>
+          <button class="btn btn-secondary" onclick="resetTPForm()">Batal / Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Olah Alur Tujuan Pembelajaran (ATP) — Geser Urutan Kartu</h2>
+            <div class="helper">Seret kartu (drag & drop) atau pakai tombol ↑ / ↓ dari konsep dasar ke kompleks. Urutan ini khusus untuk Mapel & Kelas yang sedang dipilih.</div>
+          </div>
+          <div class="flex-gap">
+            <button class="btn btn-secondary btn-sm" onclick="autoDistributeSemesterJp()" title="Bagi rata kuota JP semester ke seluruh TP secara bulat sesuai pola masuk">⚖️ Bagi Rata JP</button>
+            <button class="btn btn-success btn-sm" onclick="persistPerangkat(true, this)">💾 Simpan Urutan ATP</button>
+            <button class="btn btn-danger btn-sm" onclick="clearTPByPair(this)">Hapus Semua TP Mapel & Kelas Ini</button>
+          </div>
+        </div>
+        <div id="atpListWrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. KELOLA KKTP ==================== -->
+    <section id="view-kktp" class="hidden">
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Standar Interval Nilai & Tindak Lanjut KKTP Sekolah</h2>
+            <div class="helper">🔒 Seragam satu sekolah & dikelola satu pintu oleh Panel Kurikulum (tab <code>08_Standar_KKTP</code>).</div>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th style="width:55px;text-align:center;">Level</th>
+                <th style="width:140px;">Predikat</th>
+                <th style="width:110px;text-align:center;">Interval Nilai</th>
+                <th style="width:110px;text-align:center;">Status</th>
+                <th>Keterangan & Tindak Lanjut</th>
+              </tr>
+            </thead>
+            <tbody id="kktpStandarBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Matriks Rubrik Ketercapaian per TP (4 Tingkat)</h2>
+            <div class="helper">Gunakan tombol AI untuk menyusun rubrik 4 tingkat seluruh TP dalam 1× klik, lalu sesuaikan manual jika perlu.</div>
+          </div>
+          <div class="flex-gap">
+            <select id="kktpMapel" style="width:auto;min-width:190px;" onchange="onKktpMapelChange()"></select>
+            <select id="kktpKelas" style="width:110px;" onchange="renderKktpView()"></select>
+            <button id="btnAiKktp" class="btn btn-gold btn-sm" onclick="aiGenerateKKTP()">✨ Susun Rubrik KKTP (AI)</button>
+            <button class="btn btn-success btn-sm" onclick="persistPerangkat(true, this)">💾 Simpan KKTP</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" id="kktpRubrikWrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. PROTA & PROMES ==================== -->
+    <section id="view-protapromes" class="hidden">
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Program Tahunan (Prota) — Kalkulator Kuota JP</h2>
+            <div id="protaKalLockNote" class="helper">🔒 Kalender pekan efektif terkunci satu pintu oleh Panel Kurikulum.</div>
+          </div>
+          <div class="flex-gap">
+            <select id="protaMapel" style="width:auto;min-width:185px;" onchange="onProtaMapelChange()"></select>
+            <select id="protaKelas" style="width:105px;" onchange="renderProtaPromes()"></select>
+            <label style="margin:0;font-size:0.8rem;">JP/Pekan:</label>
+            <input type="number" id="jpPerPekan" value="3" min="1" max="10" style="width:58px;" onchange="onPairScheduleChange('prota')" />
+            <label style="margin:0;font-size:0.8rem;">Pola:</label>
+            <input type="text" id="protaPolaMasuk" value="3" placeholder="2, 2" style="width:74px;" onchange="onPairPolaChange('prota')" />
+            <button class="btn btn-success btn-sm" onclick="persistPerangkat(true, this)">💾 Simpan Prota & Promes</button>
+          </div>
+        </div>
+
+        <div class="quota-bar">
+          <div class="quota-item"><div class="ql" id="qPekanLbl">Ganjil (Input / Kuota)</div><div class="qv" id="qGanjil">0 / 0 JP</div><div class="helper" id="qGanjilSub">Sisa 0 JP</div></div>
+          <div class="quota-item"><div class="ql">Genap (Input / Kuota)</div><div class="qv" id="qGenap">0 / 0 JP</div><div class="helper" id="qGenapSub">Sisa 0 JP</div></div>
+          <div class="quota-item"><div class="ql">Total JP Diinput</div><div class="qv" id="qInput">0 / 0 JP</div><div class="helper" id="qPekan">0 Pkn efektif</div></div>
+          <div class="quota-item"><div class="ql">Sisa Kuota Setahun</div><div class="qv" id="qSisa">0 JP</div><div class="helper" id="qKuota">Terkunci per semester</div></div>
+        </div>
+        <div id="protaQuotaWarn" class="alert" style="margin-bottom:10px;"></div>
+
+        <div class="tbl-wrap">
+          <table class="data-tbl">
+            <thead><tr><th style="width:40px;">No</th><th style="width:72px;">Kode</th><th>Materi Pokok & Rumusan TP</th><th style="width:110px;">Semester</th><th style="width:82px;">Alokasi JP</th></tr></thead>
+            <tbody id="protaBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Program Semester (Promes) — Grid Pekan Efektif</h2>
+            <div class="helper">Pekan non-efektif (LBS, MPLS, STS, SAS, PSAJ, X) terkunci otomatis sesuai Kalender Kurikulum kelas ini. Grid tersimpan terpisah per Mapel & Kelas.</div>
+          </div>
+          <div class="flex-gap">
+            <select id="promesSem" style="width:135px;" onchange="renderPromesGrid()">
+              <option value="Ganjil">Semester Ganjil</option>
+              <option value="Genap">Semester Genap</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" onclick="autoDistributePromes()">⚡ Distribusi JP Otomatis</button>
+            <button class="btn btn-secondary btn-sm" onclick="resetPromesWeeksToKalender()">↻ Reset Pekan Kurikulum</button>
+          </div>
+        </div>
+
+        <div id="promesWeekCheckNote" class="alert" style="margin-bottom:8px;"></div>
+
+        <div class="flex-gap" style="margin-bottom:8px;background:#FAF7FD;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+          <strong style="font-size:0.78rem;color:var(--primary);">1. Kuas Agenda Pekan (klik baris "Status Pekan"):</strong>
+          <select id="promesWeekBrush" style="width:auto;min-width:190px;">
+            <option value="">✓ Jadikan Pekan Efektif (KBM)</option>
+            <option value="LBS">LBS — Libur Semester / Hari Raya</option>
+            <option value="MPLS">MPLS — Pengenalan Lingkungan</option>
+            <option value="STS">STS — Sumatif Tengah Semester</option>
+            <option value="SAS">SAS — Sumatif Akhir Semester</option>
+            <option value="PSAJ">PSAJ — Sumatif Akhir Jenjang</option>
+            <option value="RMD">RMD — Remedial / Pengayaan</option>
+            <option value="AKS">AKS — Agenda Khusus Sekolah</option>
+            <option value="X">X — Pekan Tidak Efektif Lainnya</option>
+          </select>
+          <span style="color:var(--border);">|</span>
+          <strong style="font-size:0.78rem;color:var(--primary);">2. Kuas Isi TP:</strong>
+          <select id="promesBrush" style="width:auto;min-width:210px;">
+            <option value="JP">Isi JP Mapel (sesuai JP/Pekan)</option>
+            <option value="2">Isi 2 JP (Pekan Parsial)</option>
+            <option value="3">Isi 3 JP (Pekan Parsial)</option>
+            <option value="UH">UH — Asesmen Sumatif Lingkup Materi</option>
+            <option value="RMD">RMD — Remedial / Pengayaan</option>
+            <option value="CLEAR">Hapus Isi Sel</option>
+          </select>
+          <span class="badge code-JP">JP</span>
+          <span class="badge code-UH">UH</span>
+          <span class="badge code-MPLS">MPLS</span>
+          <span class="badge code-LBS">LBS</span>
+          <span class="badge code-STS">STS</span>
+          <span class="badge code-SAS">SAS</span>
+          <span class="badge code-PSAJ">PSAJ</span>
+        </div>
+
+        <div class="tbl-wrap" id="promesGridWrap"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. CETAK PERANGKAT HULU ==================== -->
+    <section id="view-cetakhulu" class="hidden">
+      <div class="card no-print">
+        <h2>Cetak & Ekspor Perangkat Hulu (F4 Tema Ungu Institusional)</h2>
+        <div class="grid-4">
+          <div class="field">
+            <label>Mata Pelajaran</label>
+            <select id="cetakMapel" onchange="onCetakMapelChange()"></select>
+          </div>
+          <div class="field">
+            <label>Kelas</label>
+            <select id="cetakKelas" onchange="onCetakFilterChange(true)"></select>
+          </div>
+          <div class="field">
+            <label>Jenis Dokumen</label>
+            <select id="cetakJenis" onchange="onCetakFilterChange(true)">
+              <option value="CP">Capaian Pembelajaran (CP)</option>
+              <option value="TP">Daftar Tujuan Pembelajaran (TP)</option>
+              <option value="ATP" selected>Alur Tujuan Pembelajaran (ATP)</option>
+              <option value="KKTP">Kriteria Ketercapaian TP (KKTP)</option>
+              <option value="Prota">Program Tahunan (Prota)</option>
+              <option value="Promes">Program Semester (Promes)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Semester (khusus Promes)</label>
+            <select id="cetakSem" onchange="renderHuluPreview()">
+              <option value="Ganjil">Ganjil</option>
+              <option value="Genap">Genap</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="cetakCPBox" class="field hidden" style="background:var(--tint);border:1px solid var(--border);border-radius:9px;padding:10px 12px;margin-bottom:12px;">
+          <div class="row-between" style="margin-bottom:8px;">
+            <label style="margin:0;">Pilih CP yang Akan Dicetak / Diunduh:</label>
+            <div class="flex-gap">
+              <select id="cetakCPScope" style="width:auto;padding:4px 8px;font-size:0.78rem;" onchange="renderCetakCPPicker(true)">
+                <option value="mapel">Semua Kelas di Mapel Ini</option>
+                <option value="kelas">Khusus Mapel & Kelas Ini</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllCetakCP(true)">Pilih Semua</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAllCetakCP(false)">Kosongkan</button>
+            </div>
+          </div>
+          <div id="cetakCPList" class="check-grid" style="max-height:210px;overflow-y:auto;"></div>
+          <div id="cetakCPCount" class="helper"></div>
+        </div>
+
+        <div class="row-between">
+          <div class="flex-gap">
+            <button class="btn btn-primary" onclick="window.print()">🖨️ Cetak / Simpan PDF (F4)</button>
+            <button class="btn btn-gold" onclick="downloadHuluWord()">📄 Unduh Word (.doc F4)</button>
+            <button id="btnArchiveHulu" class="btn btn-secondary" onclick="archiveHuluToDrive()">☁️ Kirim ke Arsip Sekolah</button>
+          </div>
+          <label class="check-pill" style="width:auto;">
+            <input type="checkbox" id="cetakTTD" checked onchange="renderHuluPreview()" /> Sertakan Blok TTD
+          </label>
+        </div>
+        <div id="huluDriveResult" class="helper" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="printSheet" class="print-sheet"></div>
+    </section>
+
+    <!-- ==================== 7. MONITORING & GENERATOR MODUL ==================== -->
+    <section id="view-modul" class="hidden">
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Monitoring Modul Ajar per TP</h2>
+            <div class="helper">Klik "Buat Modul" pada baris TP untuk mengisi form generator otomatis dan mengganti versi lama di Drive bila dibuat ulang.</div>
+          </div>
+          <div class="flex-gap">
+            <select id="monMapel" style="width:auto;min-width:175px;" onchange="onMonMapelChange()"></select>
+            <select id="monKelas" style="width:115px;" onchange="renderMonitoringTable()"></select>
+            <button class="btn btn-secondary btn-sm" onclick="resetModulToFreeMode();scrollToGenerator()">+ Buat Modul Bebas</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table class="data-tbl">
+            <thead><tr><th style="width:55px;">Kode</th><th>Mapel, Materi Pokok & TP</th><th style="width:92px;">Kls / JP</th><th style="width:120px;">Status</th><th style="width:240px;">Aksi & Unduh Drive</th></tr></thead>
+            <tbody id="monitoringBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="generatorCard" class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <h2 style="margin:0;border:none;padding:0;">Generator Modul Ajar</h2>
+          <div class="flex-gap"><span id="activeTpBadge" class="badge hidden">Terhubung ke TP</span><button id="btnReleaseTp" type="button" class="btn btn-secondary btn-sm hidden" onclick="resetModulToFreeMode()">🔓 Mode Bebas</button></div>
+        </div>
+        <input type="hidden" id="mTpId" />
+        <input type="hidden" id="mOldModulId" />
+        <input type="hidden" id="mOldLkpdId" />
+
+        <div class="grid-3">
+          <div class="field">
+            <label>Mata Pelajaran *</label>
+            <select id="mMapel" onchange="onModulMapelChange()"></select>
+          </div>
+          <div class="field">
+            <label>Kelas *</label>
+            <select id="mKelas" onchange="onModulKelasChange()"></select>
+          </div>
+          <div class="field">
+            <label>Semester *</label>
+            <select id="mSemester"><option value="Ganjil">Ganjil</option><option value="Genap">Genap</option></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Ambil cepat dari Bank CP Sekolah (Opsional — sesuai mapel terpilih)</label>
+          <select id="pickBankCP" onchange="applyBankCPToModul()"><option value="">-- Pilih CP Tersimpan --</option></select>
+        </div>
+
+        <div class="grid-2">
+          <div class="field"><label>Elemen</label><input type="text" id="mElemen" placeholder="Contoh: Elemen 1" /></div>
+          <div class="field"><label>Materi Pokok / Judul Bab *</label><input type="text" id="mMateri" placeholder="Masukkan topik pembelajaran" /></div>
+        </div>
+
+        <div class="field">
+          <label>Rumusan TP Acuan (Otomatis terisi jika klik dari Monitoring TP)</label>
+          <input type="text" id="mTpAcuan" placeholder="Opsional — otomatis terisi dari ATP" />
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label>Total JP *</label>
+            <input type="number" id="mTotalJP" value="9" min="1" max="120" oninput="onTotalOrPtmInput()" />
+          </div>
+          <div class="field">
+            <label>Jumlah Pertemuan *</label>
+            <input type="number" id="mPertemuan" value="3" min="1" max="60" oninput="onTotalOrPtmInput()" />
+          </div>
+          <div class="field">
+            <label>Model Pembelajaran</label>
+            <select id="mModel">
+              <option value="Otomatis (sesuai karakter tiap pertemuan)">Otomatis (Rekomendasi AI)</option>
+              <option value="Discovery Learning & Problem-Based Learning (PBL)">Discovery Learning + PBL</option>
+              <option value="Problem-Based Learning (PBL)">Problem-Based Learning (PBL)</option>
+              <option value="Project-Based Learning (PjBL)">Project-Based Learning (PjBL)</option>
+              <option value="Inquiry Learning">Inquiry Learning</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Pola JP per Pertemuan (Opsional — untuk mapel dengan JP tidak seragam, misal 5 JP/pekan = 3 + 2)</label>
+          <input type="text" id="mPolaJP" placeholder="Contoh: 3, 2, 3, 2 (kosongkan jika mengikuti pola masuk mapel)" oninput="onPolaJpInput()" />
+          <div id="jpHint" class="helper">3 JP × 45 menit = 135 menit/pertemuan</div>
+        </div>
+
+        <div class="field">
+          <label>Prioritas 8 Dimensi Profil Lulusan (Kosongkan untuk pilih otomatis oleh AI)</label>
+          <div class="check-grid" id="dimensiChecks">
+            <label class="check-pill"><input type="checkbox" value="Keimanan & Ketakwaan terhadap Tuhan YME" checked /> Keimanan & Ketakwaan YME</label>
+            <label class="check-pill"><input type="checkbox" value="Penalaran Kritis" checked /> Penalaran Kritis</label>
+            <label class="check-pill"><input type="checkbox" value="Kemandirian" checked /> Kemandirian</label>
+            <label class="check-pill"><input type="checkbox" value="Kolaborasi" checked /> Kolaborasi</label>
+            <label class="check-pill"><input type="checkbox" value="Komunikasi" checked /> Komunikasi</label>
+            <label class="check-pill"><input type="checkbox" value="Kreativitas" /> Kreativitas</label>
+            <label class="check-pill"><input type="checkbox" value="Kewargaan" /> Kewargaan</label>
+            <label class="check-pill"><input type="checkbox" value="Kesehatan" /> Kesehatan</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="row-between">
+            <label style="margin:0;">Capaian Pembelajaran (CP) *</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="cleanTextarea('mCP')">Rapikan Copas PDF</button>
+          </div>
+          <textarea id="mCP" style="margin-top:4px;"></textarea>
+        </div>
+
+        <div class="field">
+          <div class="row-between">
+            <label style="margin:0;">Ringkasan Materi / Poin Bab (Sangat Dianjurkan)</label>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="cleanTextarea('mRingkasan')">Rapikan Copas PDF</button>
+          </div>
+          <textarea id="mRingkasan" style="margin-top:4px;" placeholder="Tempel poin sub-bab, dalil, atau rumus kunci agar AI tidak melebar..."></textarea>
+        </div>
+
+        <div class="field">
+          <label>Unggah PDF / Foto Ringkasan Materi (Opsional, maks. 4 MB)</label>
+          <div class="row-between" style="border:1.5px dashed var(--secondary);border-radius:8px;padding:9px 11px;background:#FAF7FD;">
+            <input type="file" id="mFile" accept=".pdf,image/*" onchange="handleFileSelect(this)" />
+            <button type="button" id="btnClearFile" class="btn btn-danger btn-sm hidden" onclick="clearFile()">Hapus</button>
+          </div>
+          <div id="fileInfo" class="helper">AI membaca langsung PDF/foto halaman buku sebagai pagar substansi materi.</div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Mode Kelengkapan Dokumen</label>
+            <select id="mMode">
+              <option value="lengkap" selected>Mode Lengkap (Dengan LKPD)</option>
+              <option value="ringkas">Mode Ringkas (Pegangan Mengajar Harian)</option>
+            </select>
+          </div>
+          <div class="field" style="display:flex;align-items:flex-end;">
+            <label class="check-pill" style="width:100%;">
+              <input type="checkbox" id="mTTD" checked /> Sertakan Blok Pengesahan (TTD Kepsek & Guru)
+            </label>
+          </div>
+        </div>
+
+        <button id="btnGenerate" class="btn btn-primary" style="width:100%;padding:11px;font-size:0.94rem;" onclick="startGenerate()">
+          🚀 Buat Modul Ajar & Paket LKPD Sekarang
+        </button>
+
+        <!-- PROGRESS -->
+        <div id="progressPanel" class="hidden" style="margin-top:14px;">
+          <div class="row-between">
+            <strong style="color:var(--primary);font-size:0.9rem;">Memproses 4 tahap berantai...</strong>
+            <span id="timerLabel" class="badge">0 dtk</span>
+          </div>
+          <ul class="step-list">
+            <li id="st1" class="step-item">⏳ Tahap 1/4: Identifikasi, 8 Dimensi Profil Lulusan, 4 Pilar & Langkah Pembelajaran</li>
+            <li id="st2" class="step-item">⏳ Tahap 2/4: Asesmen Diagnostik (Non-Kognitif & Kognitif), Rubrik, Sikap & Soal HOTS</li>
+            <li id="st3" class="step-item">⏳ Tahap 3/4: Lampiran LKPD Siap Cetak, Bahan Ajar/Dalil/Rumus & Glosarium</li>
+            <li id="st4" class="step-item">⏳ Tahap 4/4: Merakit Google Docs F4 Tema Ungu & Arsip ke Google Drive</li>
+          </ul>
+        </div>
+
+        <!-- RESULT + REVISI PARSIAL -->
+        <div id="resultPanel" class="result-box hidden">
+          <strong style="color:var(--primary);font-size:0.96rem;">✅ Modul Ajar & Paket LKPD Selesai Disimpan di Google Drive!</strong>
+          <div style="margin-top:9px;">
+            <div style="font-size:0.82rem;font-weight:700;color:var(--secondary);">1. Modul Ajar Utuh (F4 Tema Ungu — Arsip & Supervisi):</div>
+            <div class="flex-gap" style="margin-top:6px;">
+              <a id="resModDocx" class="btn btn-primary btn-sm" target="_blank">Unduh Word (.docx)</a>
+              <a id="resModPdf" class="btn btn-gold btn-sm" target="_blank">Unduh PDF</a>
+              <a id="resModEdit" class="btn btn-secondary btn-sm" target="_blank">Edit di Google Docs</a>
+            </div>
+          </div>
+          <div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--border);">
+            <div style="font-size:0.82rem;font-weight:700;color:var(--secondary);">2. Paket LKPD & Bahan Ajar Saja (Khusus Siswa):</div>
+            <div class="flex-gap" style="margin-top:6px;">
+              <a id="resLkpdDocx" class="btn btn-primary btn-sm" target="_blank">Unduh LKPD (.docx)</a>
+              <a id="resLkpdPdf" class="btn btn-gold btn-sm" target="_blank">Unduh LKPD (.pdf)</a>
+              <a id="resLkpdEdit" class="btn btn-secondary btn-sm" target="_blank">Edit LKPD di Docs</a>
+            </div>
+          </div>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--secondary);">
+            <div style="font-size:0.8rem;font-weight:700;color:var(--primary);margin-bottom:6px;">Revisi Parsial (Perbaiki 1 Bagian Tanpa Ulang dari Awal):</div>
+            <div class="flex-gap">
+              <button class="btn btn-secondary btn-sm" onclick="regeneratePart(1, this)">↻ Ulangi Tahap 1 (Langkah)</button>
+              <button class="btn btn-secondary btn-sm" onclick="regeneratePart(2, this)">↻ Ulangi Tahap 2 (Asesmen)</button>
+              <button class="btn btn-secondary btn-sm" onclick="regeneratePart(3, this)">↻ Ulangi Tahap 3 (LKPD/Bahan)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. PANEL KURIKULUM ==================== -->
+    <section id="view-kurikulum" class="hidden">
+      <div class="card">
+        <h2>Panel Admin Kurikulum Sekolah</h2>
+        <div class="tab-bar">
+          <button id="kurMainTab_kalender" class="tab-btn active" onclick="switchKurMainTab('kalender')">📅 Kalender (X/XI/XII)</button>
+          <button id="kurMainTab_mapel" class="tab-btn" onclick="switchKurMainTab('mapel')">📘 Master Mapel</button>
+          <button id="kurMainTab_kktp" class="tab-btn" onclick="switchKurMainTab('kktp')">🎯 Standar KKTP</button>
+          <button id="kurMainTab_arsip" class="tab-btn" onclick="switchKurMainTab('arsip')">🗂️ Rekap Arsip Guru</button>
+        </div>
+
+        <!-- SUBPANEL A: KALENDER -->
+        <div id="kurPanel_kalender">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div class="helper">Perubahan di sini otomatis mengunci minggu efektif & kuota JP pada Prota/Promes seluruh guru sesuai kelasnya.</div>
+            <div class="flex-gap">
+              <button class="btn btn-secondary btn-sm" onclick="applyPresetSmaKalender()">✨ Preset Standar SMA</button>
+              <button class="btn btn-primary btn-sm" onclick="saveKalenderKurikulum(this)">💾 Simpan Kalender</button>
+            </div>
+          </div>
+          <div class="row-between" style="margin-bottom:10px;background:#FAF7FD;padding:8px 10px;border-radius:8px;border:1px solid var(--border);">
+            <div class="tab-bar" style="margin:0;">
+              <button id="kurKalKls_X" class="tab-btn active" onclick="switchKurKalKelas('X')">Kelas X</button>
+              <button id="kurKalKls_XI" class="tab-btn" onclick="switchKurKalKelas('XI')">Kelas XI</button>
+              <button id="kurKalKls_XII" class="tab-btn" onclick="switchKurKalKelas('XII')">Kelas XII</button>
+            </div>
+            <div class="flex-gap">
+              <strong style="font-size:0.78rem;color:var(--primary);">Kuas Klik Pekan:</strong>
+              <select id="kurKalBrush" style="width:auto;min-width:190px;">
+                <option value="LBS">LBS — Libur Semester / Hari Raya</option>
+                <option value="MPLS">MPLS — Pengenalan Lingkungan</option>
+                <option value="STS">STS — Sumatif Tengah Semester</option>
+                <option value="SAS">SAS — Sumatif Akhir Semester</option>
+                <option value="PSAJ">PSAJ — Sumatif Akhir Jenjang</option>
+                <option value="RMD">RMD — Remedial / Pengayaan</option>
+                <option value="AKS">AKS — Agenda Khusus Sekolah</option>
+                <option value="X">X — Tidak Efektif Lainnya</option>
+                <option value="">✓ Jadikan Efektif (KBM)</option>
+              </select>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="data-tbl">
+              <thead>
+                <tr>
+                  <th style="width:65px;">Sem</th>
+                  <th style="width:90px;">Bulan</th>
+                  <th style="width:66px;text-align:center;">Tot Pkn</th>
+                  <th style="min-width:250px;">Klik Kotak Pekan (M1 – M5)</th>
+                  <th style="width:64px;text-align:center;">Tdk Ef</th>
+                  <th style="width:64px;text-align:center;">Efektif</th>
+                  <th>Keterangan Agenda</th>
+                </tr>
+              </thead>
+              <tbody id="kurKalBody"></tbody>
+            </table>
+          </div>
+          <div id="kurKalSummary" class="helper" style="margin-top:8px;font-weight:600;color:var(--primary);"></div>
+        </div>
+
+        <!-- SUBPANEL B: MASTER MAPEL -->
+        <div id="kurPanel_mapel" class="hidden">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div class="helper">Sumber tunggal dropdown Mata Pelajaran se-sekolah (tab <code>07_Master_Mapel</code>). Penamaan seragam memastikan Bank CP terbaca antar-guru satu MGMP.</div>
+            <div class="flex-gap">
+              <button class="btn btn-secondary btn-sm" onclick="addMasterMapelRow()">+ Tambah Mapel</button>
+              <button class="btn btn-primary btn-sm" onclick="saveMasterMapelKurikulum(this)">💾 Simpan Master Mapel</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="data-tbl">
+              <thead>
+                <tr>
+                  <th style="width:90px;">Kode</th>
+                  <th>Nama Mata Pelajaran Resmi</th>
+                  <th style="width:125px;">Kelompok</th>
+                  <th style="width:95px;text-align:center;">JP Default</th>
+                  <th style="width:55px;text-align:center;">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="kurMapelBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBPANEL C: STANDAR KKTP -->
+        <div id="kurPanel_kktp" class="hidden">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div class="helper">Standar interval nilai & predikat KKTP se-sekolah (tab <code>08_Standar_KKTP</code>). Otomatis dipakai pada dokumen KKTP & batas tuntas Modul Ajar AI.</div>
+            <div class="flex-gap">
+              <button class="btn btn-secondary btn-sm" onclick="resetStandarKktpPreset()">↻ Reset Standar PPA</button>
+              <button class="btn btn-primary btn-sm" onclick="saveStandarKktpKurikulum(this)">💾 Simpan Standar KKTP</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="data-tbl">
+              <thead>
+                <tr>
+                  <th style="width:58px;text-align:center;">Level</th>
+                  <th style="width:140px;">Predikat</th>
+                  <th style="width:82px;text-align:center;">Min</th>
+                  <th style="width:82px;text-align:center;">Maks</th>
+                  <th style="width:125px;">Status</th>
+                  <th>Keterangan & Tindak Lanjut</th>
+                </tr>
+              </thead>
+              <tbody id="kurKktpBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SUBPANEL D: REKAP ARSIP -->
+        <div id="kurPanel_arsip" class="hidden">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div class="helper">Pantau seluruh perangkat hulu & Modul Ajar yang dikirim guru ke Arsip Sekolah.</div>
+            <div class="flex-gap">
+              <input type="text" id="searchArsip" placeholder="Cari guru / mapel / bab..." style="width:220px;" oninput="renderKurikulumArsip()" />
+              <button class="btn btn-secondary btn-sm" onclick="refreshKurikulumArsip()">Segarkan</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="data-tbl">
+              <thead><tr><th>Waktu</th><th>Guru</th><th>Mapel & Kelas</th><th>Jenis & Materi</th><th>Tautan Drive</th></tr></thead>
+              <tbody id="kurArsipBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+
+<!-- OVERLAY LOADING PENUH (TAHAN LAYAR SAMPAI DATA 100% SIAP) -->
+<div id="appLoading" class="loading-overlay hidden" role="status" aria-live="polite">
+  <div class="loading-box">
+    <div class="loading-spinner"></div>
+    <div id="appLoadingTitle" class="loading-title">Memuat Data...</div>
+    <div id="appLoadingSub" class="loading-sub">Menyiapkan profil ampuan & perangkat ajar Anda</div>
+  </div>
+</div>
+
+<!-- MODAL DIALOG NOTIFIKASI (TENGAH LAYAR) -->
+<div id="appModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeDialog()">
+  <div id="appModalBox" class="modal-box">
+    <div class="modal-head">
+      <span id="appModalIcon" class="modal-icon">✅</span>
+      <h3 id="appModalTitle" class="modal-title">Informasi</h3>
+    </div>
+    <p id="appModalMsg" class="modal-msg"></p>
+    <div class="modal-actions">
+      <button id="appModalOkBtn" type="button" class="btn btn-primary btn-sm" onclick="closeDialog()">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODULAR SCRIPTS (URUTAN HARUS TETAP) -->
+<script src="js/core.js?v=102"></script>
+<script src="js/perangkat.js?v=102"></script>
+<script src="js/kktp-promes.js?v=102"></script>
+<script src="js/cetak.js?v=102"></script>
+<script src="js/modul.js?v=102"></script>
+<script src="js/kurikulum.js?v=102"></script>
+</body>
+</html>
