@@ -544,7 +544,7 @@ input.login-input.login-input-search {
 
 
 /* ============================================================================
- * v1.1.3: COVER & LEMBAR PENGESAHAN (OPSI 2 PERSIS ILUSTRASI) + PRINT TANPA HEADER/FOOTER BROWSER
+ * v1.1.5: COVER & LEMBAR PENGESAHAN (OPSI 2) + DINAMIS NAMA PANJANG + TTD RATA KANAN TABEL
  * ============================================================================ */
 .print-sheet.is-landscape {
   overflow-x: auto;
@@ -573,20 +573,36 @@ input.login-input.login-input-search {
   vertical-align: top;
 }
 
-/* TTD dokumen hulu (Portrait & Landscape proporsional) */
-.print-sig-tbl {
+/* TTD DINAMIS: Kiri rata tepi kiri tabel, Kanan menyusut pas & ujung karakter terakhir rata tepi kanan tabel */
+.sig-row-dynamic {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
   width: 100%;
-  border-collapse: collapse;
-  border: none;
   margin-top: 24px;
-  font-size: 9.5pt;
+  font-size: 9.8pt;
+  line-height: 1.48;
   page-break-inside: avoid;
 }
-.print-sig-tbl td {
-  border: none;
-  padding: 2px 4px;
-  vertical-align: top;
-  line-height: 1.45;
+.sig-row-dynamic.is-pengesahan {
+  margin-top: 14px;
+  font-size: 10.5pt;
+}
+.sig-col-left {
+  text-align: left;
+  max-width: 48%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.sig-col-right {
+  text-align: left;
+  max-width: 48%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.sig-gap {
+  height: 66px;
 }
 
 /* OPSI 2: COVER & LEMBAR PENGESAHAN (PITA SAMPING UNGU-EMAS + BINGKAI RAPI) */
@@ -620,7 +636,7 @@ input.login-input.login-input-search {
   vertical-align: top;
 }
 .opsi2-mid-td {
-  padding: 18px 44px;
+  padding: 16px 38px;
   vertical-align: middle;
   text-align: center;
 }
@@ -633,16 +649,16 @@ input.login-input.login-input-search {
   vertical-align: top;
 }
 
-/* COVER CONTENT */
+/* COVER CONTENT (Proporsional & Dinamis anti-potong nama panjang) */
 .cover-logo {
-  width: 112px;
-  height: 112px;
+  width: 116px;
+  height: 116px;
   object-fit: contain;
   display: block;
   margin-bottom: 18px;
 }
 .cover-kicker {
-  font-size: 11.5pt;
+  font-size: 12pt;
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
@@ -650,7 +666,7 @@ input.login-input.login-input-search {
   line-height: 1.45;
 }
 .cover-title {
-  margin: 32px 0 0;
+  margin: 28px 0 0;
   font-size: 27pt;
   font-weight: 800;
   color: #4A1D6E;
@@ -658,32 +674,41 @@ input.login-input.login-input-search {
   text-transform: uppercase;
   padding-bottom: 14px;
   border-bottom: 3.5px solid #B8860B;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .cover-middle {
-  padding: 24px 0;
+  padding: 20px 6px;
   text-align: center;
-  font-size: 11.5pt;
-  line-height: 1.62;
+  line-height: 1.58;
   color: #1F2937;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 .cover-middle-lbl {
-  font-size: 11pt;
-  color: #4B5563;
-  margin-bottom: 4px;
+  color: #374151;
+  margin-bottom: 5px;
 }
 .cover-middle-name {
-  font-size: 13pt;
   font-weight: 800;
+  color: #1F2937;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.cover-middle-nip {
+  margin-top: 3px;
   color: #1F2937;
 }
 .cover-middle-sub {
-  margin-top: 18px;
-  font-size: 11.5pt;
+  margin-top: 22px;
   color: #1F2937;
+  line-height: 1.55;
 }
 .cover-footer {
   margin-top: 12px;
-  font-size: 12pt;
+  font-size: 13pt;
   font-weight: 800;
   color: #2E1049;
   letter-spacing: 0.5px;
@@ -694,7 +719,7 @@ input.login-input.login-input-search {
 /* LEMBAR PENGESAHAN CONTENT */
 .pengesahan-title {
   margin: 4px 0 0;
-  font-size: 20pt;
+  font-size: 21pt;
   font-weight: 800;
   color: #4A1D6E;
   letter-spacing: 0.6px;
@@ -712,7 +737,7 @@ input.login-input.login-input-search {
   width: 100%;
   border-collapse: collapse;
   font-size: 10.5pt;
-  margin-bottom: 34px;
+  margin-bottom: 38px;
 }
 .pengesahan-tbl td {
   border: 1px solid #4A1D6E;
@@ -730,34 +755,12 @@ input.login-input.login-input-search {
   background: #fff;
   color: #1F2937;
 }
-.pengesahan-sig-tbl {
-  width: 100%;
-  border-collapse: collapse;
-  border: none;
-  margin-top: 10px;
-  font-size: 10.2pt;
-  line-height: 1.45;
-  page-break-inside: avoid;
-}
-.pengesahan-sig-tbl td {
-  border: none;
-  padding: 0;
-  vertical-align: top;
-}
-.sig-gap {
-  height: 68px;
-}
 .pengesahan-pengawas {
-  margin-top: 38px;
+  margin-top: 44px;
   text-align: center;
-  font-size: 10.2pt;
-  line-height: 1.45;
+  font-size: 10.5pt;
+  line-height: 1.48;
   page-break-inside: avoid;
-}
-.pengesahan-pengawas-inner {
-  display: inline-block;
-  text-align: left;
-  min-width: 225px;
 }
 .sig-blank-name {
   display: inline-block;
@@ -809,7 +812,7 @@ input.login-input.login-input-search {
     border-right: 4px solid #B8860B !important;
   }
   .opsi2-top-td { padding: 18mm 17mm 4mm 17mm !important; height: 118mm !important; }
-  .opsi2-mid-td { padding: 6mm 17mm !important; height: 132mm !important; }
+  .opsi2-mid-td { padding: 6mm 15mm !important; height: 132mm !important; }
   .opsi2-bot-td { padding: 4mm 17mm 16mm 17mm !important; height: 54mm !important; }
-  .opsi2-full-td { padding: 18mm 17mm 16mm 17mm !important; }
+  .opsi2-full-td { padding: 18mm 17mm 16mm 17mm !important; height: 304mm !important; }
 }
