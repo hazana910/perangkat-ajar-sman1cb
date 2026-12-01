@@ -1,12 +1,70 @@
 /* ============================================================================
- * File: js/perangkat.js (v1.1)
+ * File: js/perangkat.js (v1.1.9)
  * 1. Dashboard + Pengaturan Mapel & Kelas Ampuan Guru (sinkron ke 02_Guru)
  * 2. Bank CP & Materi (strict per mapel & kelas ampu + pilihan Semester CP)
  * 3. Kelola TP & Olah ATP (kunci semester CP, hitung kuota kalender,
  *    pola masuk JP/pekan sinkron Prota, penguncian kuota per semester)
  * ============================================================================ */
 
+// ============================================================================
+// 0. ISOLASI DATA PER AKUN GURU (v1.1.9 — HANYA PEMBUAT & KURIKULUM YANG MELIHAT)
+// ============================================================================
+function isOwnCP_(cpObj) {
+  if (!cpObj || !currentUser) return false;
+  if (isKurikulumUser()) return true;
+  const myId = String(currentUser.id || "").trim();
+  const myNama = String(currentUser.nama || "").trim().toLowerCase();
+  const ownerId = String(cpObj.pembuatId || "").trim();
+  const ownerNama = String(cpObj.diubahOleh || "").trim().toLowerCase();
+  if (ownerId && myId) return ownerId === myId;
+  if (!ownerId && ownerNama && myNama) return ownerNama === myNama;
+  return false;
+}
+
+function enforcePrivateDataScope_() {
+  if (!currentUser || isKurikulumUser()) return;
+  const myId = String(currentUser.id || "").trim();
+  if (Array.isArray(bankCPData)) {
+    bankCPData = bankCPData.filter(isOwnCP_);
+  }
+  if (Array.isArray(arsipData) && myId) {
+    arsipData = arsipData.filter(x => String((x && x.guruId) || "").trim() === myId);
+  }
+}
+
+// Bungkus fungsi pembaca data dari core.js secara aman tanpa perlu mengubah core.js
+(function installPrivateScopeWrappers_() {
+  if (typeof window.getAllowedBankCP === "function" && !window._wrappedAllowedCPv119) {
+    const _baseGetAllowedBankCP = window.getAllowedBankCP;
+    window.getAllowedBankCP = function(mapelFilter, kelasFilter) {
+      const list = _baseGetAllowedBankCP(mapelFilter, kelasFilter) || [];
+      if (isKurikulumUser()) return list;
+      return list.filter(isOwnCP_);
+    };
+    window._wrappedAllowedCPv119 = true;
+  }
+  if (typeof window.loadBankCP === "function" && !window._wrappedLoadCPv119) {
+    const _baseLoadBankCP = window.loadBankCP;
+    window.loadBankCP = async function(force) {
+      const res = await _baseLoadBankCP(force);
+      enforcePrivateDataScope_();
+      return res;
+    };
+    window._wrappedLoadCPv119 = true;
+  }
+  if (typeof window.loadArsip === "function" && !window._wrappedLoadArsipv119) {
+    const _baseLoadArsip = window.loadArsip;
+    window.loadArsip = async function(force) {
+      const res = await _baseLoadArsip(force);
+      enforcePrivateDataScope_();
+      return res;
+    };
+    window._wrappedLoadArsipv119 = true;
+  }
+})();
+
 function renderDashboard() {
+  enforcePrivateDataScope_();
   const visibleCPs = getAllowedBankCP("ALL", "ALL");
   const totalJP = perangkatData.tps.reduce((a, b) => a + Math.round(Number(b.jp || 0)), 0);
   const myModuls = arsipData.filter(x => x.guruId === currentUser.id && x.jenis === "Modul Ajar");
@@ -152,29 +210,32 @@ function onCpMapelChange() {
 }
 
 function renderBankCP() {
+  enforcePrivateDataScope_();
   const filterMapel = document.getElementById("filterCPMapel").value || "ALL";
   const q = (document.getElementById("searchCP").value || "").toLowerCase();
   const list = getAllowedBankCP(filterMapel, "ALL").filter(x =>
-    (x.mapel + " " + x.faseKelas + " " + x.elemen + " " + (x.semester || "") + " " + x.teksCP).toLowerCase().includes(q)
+    (x.mapel + " " + x.faseKelas + " " + x.elemen + " " + (x.semester || "") + " " + (x.diubahOleh || "") + " " + x.teksCP).toLowerCase().includes(q)
   );
 
   const wrap = document.getElementById("bankCPList");
   if (!list.length) {
-    wrap.innerHTML = '<p class="helper">Belum ada data CP untuk mata pelajaran & kelas ampuan Anda. Tambahkan lewat form di atas.</p>';
+    wrap.innerHTML = '<p class="helper">Belum ada data CP milik Anda untuk mata pelajaran & kelas ini. Tambahkan lewat form di atas.</p>';
     return;
   }
+  const showOwner = isKurikulumUser();
   wrap.innerHTML = list.map(x => `
     <div class="card" style="padding:12px;margin-bottom:8px;">
       <div class="row-between">
         <strong style="color:var(--primary);">${esc(x.mapel)} — ${esc(x.elemen || 'Umum')}</strong>
         <div class="flex-gap">
+          ${showOwner && x.diubahOleh ? `<span class="badge badge-ok">👤 ${esc(x.diubahOleh)}</span>` : ''}
           <span class="badge">${esc(x.faseKelas)}</span>
           <span class="badge badge-warn">${esc(x.semester || 'Ganjil & Genap')}</span>
         </div>
       </div>
       <p style="font-size:0.83rem;margin:6px 0;">${esc(x.teksCP.substring(0, 220))}${x.teksCP.length > 220 ? '...' : ''}</p>
       <div class="row-between">
-        <span class="helper">Diubah oleh ${esc(x.diubahOleh)} (${esc(x.waktuUbah)})</span>
+        <span class="helper">Dibuat oleh ${esc(x.diubahOleh)} (${esc(x.waktuUbah)})</span>
         <div class="flex-gap">
           <button class="btn btn-primary btn-sm" onclick="useCPForTP('${esc(x.id)}')">Pecah Jadi TP</button>
           <button class="btn btn-secondary btn-sm" onclick="editCP('${esc(x.id)}')">Edit</button>
@@ -210,6 +271,7 @@ function useCPForTP(id) {
 function editCP(id) {
   const x = bankCPData.find(i => i.id === id);
   if (!x) return;
+  if (!canDeleteCP(x)) { showDialog('Akses Dibatasi', 'Anda hanya dapat mengedit CP milik Anda sendiri.', 'warn'); return; }
   document.getElementById("cpEditId").value = x.id;
   const sel = document.getElementById("cpMapel");
   if (!Array.from(sel.options).some(o => o.value === x.mapel)) {
@@ -257,29 +319,169 @@ function canDeleteCP(cpObj) {
   return false;
 }
 
+function openDeleteCpConfirmModal_(previewInfo, onConfirmFn) {
+  const existing = document.getElementById("cpDeleteConfirmModal");
+  if (existing) existing.remove();
+
+  const overlay = document.createElement("div");
+  overlay.id = "cpDeleteConfirmModal";
+  overlay.className = "modal-backdrop";
+
+  const isOtherOwner = previewInfo.ownerId && currentUser && String(previewInfo.ownerId) !== String(currentUser.id);
+  const ownerLine = isOtherOwner
+    ? `<div style="font-size:0.82rem;color:var(--secondary);margin-bottom:8px;">Pemilik CP: <strong>${esc(previewInfo.ownerNama || previewInfo.ownerId)}</strong></div>`
+    : "";
+
+  const huluLine = previewInfo.removedHuluArsipCount > 0
+    ? `<li><strong>Arsip Perangkat Hulu (kosong/tanpa CP lain):</strong> ${previewInfo.removedHuluArsipCount} dokumen</li>`
+    : "";
+  const safeOtherNote = previewInfo.keptOtherHuluCount > 0
+    ? `✅ ${previewInfo.keptOtherHuluCount} arsip perangkat hulu gabungan yang masih bersangkutan dengan CP lain tetap dipertahankan aman (otomatis ter-update saat Anda mengirim file baru).`
+    : `✅ Seluruh TP, Modul Ajar, dan arsip yang bersangkutan dengan CP lain tetap dipertahankan aman.`;
+
+  overlay.innerHTML = `
+    <div class="modal-box modal-err" style="max-width:490px;">
+      <div class="modal-head">
+        <span class="modal-icon">⚠️</span>
+        <h3 class="modal-title" style="color:var(--danger);">Konfirmasi Hapus CP & Data Terkait</h3>
+      </div>
+      <div class="modal-msg" style="white-space:normal;margin-bottom:12px;">
+        <div style="margin-bottom:6px;">Anda akan menghapus CP berikut secara permanen:</div>
+        <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:0.85rem;">
+          <strong style="color:#991B1B;">${esc(previewInfo.mapel)} — ${esc(previewInfo.elemen || 'Umum')}</strong>
+          <span class="badge" style="margin-left:4px;">${esc(previewInfo.faseKelas)}</span>
+        </div>
+        ${ownerLine}
+        <div style="font-weight:700;font-size:0.84rem;color:var(--primary);margin-bottom:4px;">Seluruh data yang terkait dengan CP ini juga akan ikut dihapus:</div>
+        <ul style="margin:4px 0 10px 18px;padding:0;font-size:0.84rem;line-height:1.55;">
+          <li><strong>TP & Urutan ATP terkait:</strong> ${previewInfo.removedTpCount} TP</li>
+          <li><strong>Rubrik KKTP terkait:</strong> ${previewInfo.removedKktpCount} rubrik</li>
+          <li><strong>Plot Grid Promes terkait:</strong> ${previewInfo.removedPromesCount} baris</li>
+          <li><strong>Modul Ajar & LKPD (Arsip + Drive):</strong> ${previewInfo.removedModulArsipCount} arsip (${previewInfo.driveFileCount} file Google Drive dipindah ke Trash)</li>
+          ${huluLine}
+        </ul>
+        <div style="background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;border-radius:8px;padding:7px 9px;font-size:0.78rem;line-height:1.45;">
+          ${safeOtherNote}
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelDelCP" class="btn btn-secondary btn-sm">Batal</button>
+        <button type="button" id="btnConfirmDelCP" class="btn btn-danger btn-sm" style="background:#B91C1C;color:#fff;">🗑️ Ya, Hapus Permanen</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+  const closeMe = () => { if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); };
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) closeMe(); });
+  document.getElementById("btnCancelDelCP").addEventListener("click", closeMe);
+  document.getElementById("btnConfirmDelCP").addEventListener("click", async () => {
+    const okBtn = document.getElementById("btnConfirmDelCP");
+    const cancelBtn = document.getElementById("btnCancelDelCP");
+    okBtn.disabled = true;
+    okBtn.textContent = "⏳ Menghapus & membersihkan Drive...";
+    if (cancelBtn) cancelBtn.disabled = true;
+    try {
+      await onConfirmFn();
+      closeMe();
+    } catch (err) {
+      closeMe();
+      showDialog("Gagal Menghapus CP", err.message || String(err), "err");
+    }
+  });
+}
+
+function applyLocalCascadeDeleteCp_(cpId, removedTpIds) {
+  if (!perangkatData || !Array.isArray(perangkatData.tps)) return;
+  const idSet = new Set((Array.isArray(removedTpIds) ? removedTpIds : []).map(x => String(x || "").trim()).filter(Boolean));
+  const affectedPairs = [];
+  const seenPairs = {};
+
+  perangkatData.tps.forEach(t => {
+    if (!t) return;
+    if (String(t.cpId || "").trim() === String(cpId).trim() || idSet.has(String(t.id || "").trim())) {
+      if (t.id) idSet.add(String(t.id).trim());
+      const pKey = String(t.mapel || "").trim().toLowerCase() + "||" + String(t.kelas || "").trim().toUpperCase();
+      if (!seenPairs[pKey] && t.mapel && t.kelas) {
+        seenPairs[pKey] = true;
+        affectedPairs.push({ mapel: t.mapel, kelas: t.kelas });
+      }
+    }
+  });
+
+  if (!idSet.size) return;
+  perangkatData.tps = perangkatData.tps.filter(t => t && !idSet.has(String(t.id || "").trim()) && String(t.cpId || "").trim() !== String(cpId).trim());
+
+  affectedPairs.forEach(pair => renumberPairCodes(pair.mapel, pair.kelas));
+
+  if (perangkatData.kktpRubriks && typeof perangkatData.kktpRubriks === "object") {
+    idSet.forEach(tid => { delete perangkatData.kktpRubriks[tid]; });
+  }
+  if (perangkatData.promes && typeof perangkatData.promes === "object") {
+    Object.keys(perangkatData.promes).forEach(gKey => {
+      const grid = perangkatData.promes[gKey];
+      if (!grid || typeof grid !== "object") return;
+      idSet.forEach(tid => { delete grid[tid]; });
+    });
+  }
+}
+
 async function deleteCP(id, btnEl) {
   const cpObj = bankCPData.find(x => x.id === id);
   if (!cpObj) return;
   if (!canDeleteCP(cpObj)) {
     showDialog(
       "Akses Hapus Dibatasi",
-      `CP "${cpObj.elemen || cpObj.mapel}" ini dibuat oleh ${cpObj.diubahOleh || "guru lain"}.
-
-Hanya pembuat asli CP atau admin Kurikulum yang dapat menghapusnya agar perangkat guru lain tidak hilang tiba-tiba. Silakan koordinasi terlebih dahulu.`,
+      `CP "${cpObj.elemen || cpObj.mapel}" ini dibuat oleh ${cpObj.diubahOleh || "guru lain"}.\n\nHanya pembuat asli CP atau admin Kurikulum yang dapat menghapusnya.`,
       "warn"
     );
     return;
   }
-  if (!confirm(`Hapus permanen CP "${cpObj.mapel} — ${cpObj.elemen || 'Umum'}" dari aplikasi dan Google Sheets?`)) return;
-  return withButtonLock(btnEl, "⏳ Menghapus...", async () => {
+
+  const isSelfOwner = (cpObj.pembuatId && currentUser && String(cpObj.pembuatId).trim() === String(currentUser.id || "").trim()) ||
+                      (!cpObj.pembuatId && cpObj.diubahOleh && currentUser && String(cpObj.diubahOleh).trim().toLowerCase() === String(currentUser.nama || "").trim().toLowerCase());
+  const localTpIds = isSelfOwner && perangkatData && Array.isArray(perangkatData.tps)
+    ? perangkatData.tps.filter(t => t && String(t.cpId || "").trim() === String(id).trim()).map(t => t.id).filter(Boolean)
+    : [];
+
+  let previewInfo = null;
+  await withButtonLock(btnEl, "⏳ Mengecek...", async () => {
     try {
-      await apiPost({ action: "deleteBankCP", id, guru: currentUser });
-      await loadBankCP(true);
-      renderBankCP();
-      showDialog("CP Berhasil Dihapus", "Data CP sudah terhapus secara sinkron dari aplikasi dan Google Sheets (tab 04_Bank_CP).", "ok");
+      previewInfo = await apiPost({ action: "previewDeleteBankCP", id, guru: currentUser, localTpIds });
     } catch (err) {
-      showDialog("Gagal Menghapus CP", err.message, "err");
+      showDialog("Gagal Memeriksa Dampak Hapus", err.message || String(err), "err");
     }
+  });
+  if (!previewInfo) return;
+
+  openDeleteCpConfirmModal_(previewInfo, async () => {
+    const res = await apiPost({ action: "deleteBankCP", id, guru: currentUser, localTpIds });
+    if (res && currentUser && String(res.ownerId || "") === String(currentUser.id || "")) {
+      applyLocalCascadeDeleteCp_(id, res.removedTpIds || localTpIds);
+    }
+    await loadBankCP(true);
+    await loadArsip(true);
+    fillCPSelects();
+    renderBankCP();
+    renderDashboard();
+    if (typeof renderTPAndATP === "function") try { renderTPAndATP(); } catch (e) {}
+    if (typeof renderKktpView === "function") try { renderKktpView(); } catch (e) {}
+    if (typeof renderProtaPromes === "function") try { renderProtaPromes(); } catch (e) {}
+    if (typeof renderMonitoringTable === "function") try { renderMonitoringTable(); } catch (e) {}
+    if (typeof renderKurikulumArsip === "function" && isKurikulumUser()) try { renderKurikulumArsip(); } catch (e) {}
+
+    const summaryLines = [
+      `• CP "${cpObj.mapel} — ${cpObj.elemen || 'Umum'}" dihapus dari Bank CP.`,
+      `• ${res.removedTpCount || 0} TP/ATP, ${res.removedKktpCount || 0} rubrik KKTP, dan ${res.removedPromesCount || 0} baris Promes terkait dibersihkan.`,
+      `• ${res.removedModulArsipCount || 0} arsip Modul Ajar & ${res.trashedDriveCount || 0} file Google Drive terkait dipindahkan ke Trash.`
+    ];
+    if (res.removedHuluArsipCount > 0) {
+      summaryLines.push(`• ${res.removedHuluArsipCount} arsip perangkat hulu yang sudah tidak memiliki CP/TP ikut dibersihkan.`);
+    }
+    if (res.keptOtherHuluCount > 0) {
+      summaryLines.push(`• ${res.keptOtherHuluCount} arsip gabungan yang bersangkutan dengan CP lain tetap dipertahankan aman.`);
+    }
+    showDialog("CP & Data Terkait Berhasil Dihapus", summaryLines.join("\n"), "ok");
   });
 }
 
