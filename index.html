@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css?v=119" />
+  <link rel="stylesheet" href="style.css?v=122" />
   <style id="dynamicPrintPage">@page { size: 215mm 330mm; margin: 0; }</style>
 </head>
 <body>
@@ -94,7 +94,36 @@
       <button id="btnLogin" class="btn btn-primary login-submit-btn" onclick="doLogin()">Masuk</button>
 
       <div class="login-help">Kendala login atau lupa PIN? Hubungi <strong>Admin Kurikulum</strong>.</div>
-      <div class="login-ver">v1.1.9</div>
+      <div class="login-ver">v1.2.2</div>
+    </div>
+  </div>
+</div>
+
+<!-- MAINTENANCE VIEW (SAKELAR MODE MAINTENANCE DARI SHEET 01_Config) -->
+<div id="maintenanceView" class="login-screen hidden" role="alert" aria-live="polite">
+  <div class="login-card-shell">
+    <div class="login-hero">
+      <div class="login-logo-wrap">
+        <img id="maintLogo" class="login-logo" src="logo.png" alt="Logo SMAN 1 Cabangbungin" />
+      </div>
+      <div class="login-hero-text">
+        <h1 id="maintAppTitle">Perangkat Ajar Digital</h1>
+        <div id="maintSchoolName" class="login-school">SMAN 1 Cabangbungin</div>
+      </div>
+    </div>
+
+    <div class="login-sheet" style="text-align:center;">
+      <div class="login-sheet-bar"></div>
+      <div style="margin:6px 0 10px;">
+        <span class="badge badge-warn" style="font-size:0.8rem;padding:5px 12px;">🛠️ MODE MAINTENANCE • SISTEM DITUTUP SEMENTARA</span>
+      </div>
+      <h2 class="login-sheet-title" style="margin-bottom:8px;">Sistem Sedang Ditutup Sementara</h2>
+      <p id="maintMessage" style="font-size:0.9rem;color:var(--text);line-height:1.6;margin:0 0 14px;background:#FAF7FD;border:1px solid var(--border);border-radius:10px;padding:12px;">
+        Sistem sedang ditutup sementara oleh Admin Kurikulum untuk pemeliharaan dan pembaruan layanan. Tautan aplikasi tetap aktif — silakan coba kembali beberapa saat lagi.
+      </p>
+      <button type="button" id="btnCheckMaintStatus" class="btn btn-primary login-submit-btn" onclick="checkSystemStatusNow(this)">🔄 Cek Status Sistem</button>
+      <div id="maintCheckStatus" class="helper" style="margin-top:8px;">Hubungi <strong>Admin Kurikulum</strong> jika memerlukan informasi jadwal pembukaan kembali.</div>
+      <div class="login-ver">v1.2.2</div>
     </div>
   </div>
 </div>
@@ -735,7 +764,7 @@
         <div id="resultPanel" class="result-box hidden">
           <strong style="color:var(--primary);font-size:0.96rem;">✅ Modul Ajar & Paket LKPD Selesai Disimpan di Google Drive!</strong>
           <div style="margin-top:9px;">
-            <div style="font-size:0.82rem;font-weight:700;color:var(--secondary);">1. Modul Ajar Utuh (F4):</div>
+            <div style="font-size:0.82rem;font-weight:700;color:var(--secondary);">1. Modul Ajar Utuh (F4 — Arsip & Supervisi):</div>
             <div class="flex-gap" style="margin-top:6px;">
               <a id="resModDocx" class="btn btn-primary btn-sm" target="_blank">Unduh Word (.docx)</a>
               <a id="resModPdf" class="btn btn-gold btn-sm" target="_blank">Unduh PDF</a>
@@ -919,11 +948,11 @@
 </div>
 
 <!-- MODULAR SCRIPTS (URUTAN HARUS TETAP) -->
-<script src="js/core.js?v=119"></script>
-<script src="js/perangkat.js?v=119"></script>
-<script src="js/kktp-promes.js?v=119"></script>
-<script src="js/cetak.js?v=119"></script>
-<script src="js/modul.js?v=119"></script>
-<script src="js/kurikulum.js?v=119"></script>
+<script src="js/core.js?v=122"></script>
+<script src="js/perangkat.js?v=122"></script>
+<script src="js/kktp-promes.js?v=122"></script>
+<script src="js/cetak.js?v=122"></script>
+<script src="js/modul.js?v=122"></script>
+<script src="js/kurikulum.js?v=122"></script>
 </body>
 </html>
