@@ -1,5 +1,5 @@
 /* ============================================================================
- * File: js/perangkat.js (v1.1.9)
+ * File: js/perangkat.js (v1.2.2)
  * 1. Dashboard + Pengaturan Mapel & Kelas Ampuan Guru (sinkron ke 02_Guru)
  * 2. Bank CP & Materi (strict per mapel & kelas ampu + pilihan Semester CP)
  * 3. Kelola TP & Olah ATP (kunci semester CP, hitung kuota kalender,
@@ -61,6 +61,183 @@ function enforcePrivateDataScope_() {
     };
     window._wrappedLoadArsipv119 = true;
   }
+})();
+
+// ============================================================================
+// 0B. SAKELAR MODE MAINTENANCE (v1.2.2 — KONTROL DARI TAB 01_Config SHEETS)
+// ============================================================================
+let _lastMaintPingTs_ = 0;
+
+function cleanMaintenanceMsg_(raw) {
+  return String(raw || "").replace(/^\s*\[MAINTENANCE\]\s*/i, "").trim();
+}
+
+function isSystemInMaintenance_() {
+  if (typeof APP_CFG === "undefined" || !APP_CFG) return false;
+  if (APP_CFG.isMaintenance === true) return true;
+  const st = String(APP_CFG.statusSistem || "").trim().toUpperCase();
+  return st === "NONAKTIF" || st === "MAINTENANCE" || st === "TUTUP" || st === "OFF" || st === "FALSE";
+}
+
+function getMaintenanceMessage_() {
+  const custom = (typeof APP_CFG !== "undefined" && APP_CFG && APP_CFG.pesanMaintenance)
+    ? cleanMaintenanceMsg_(APP_CFG.pesanMaintenance)
+    : "";
+  return custom || "Sistem sedang ditutup sementara oleh Admin Kurikulum untuk pemeliharaan dan pembaruan layanan. Tautan aplikasi tetap aktif — silakan coba kembali beberapa saat lagi.";
+}
+
+function applyMaintenanceGate_() {
+  const maintEl = document.getElementById("maintenanceView");
+  if (!maintEl) return false;
+
+  if (isSystemInMaintenance_()) {
+    const msgEl = document.getElementById("maintMessage");
+    if (msgEl) msgEl.textContent = getMaintenanceMessage_();
+    const schEl = document.getElementById("maintSchoolName");
+    if (schEl && typeof APP_CFG !== "undefined" && APP_CFG && APP_CFG.sekolah) {
+      schEl.textContent = APP_CFG.sekolah;
+    }
+    const logoEl = document.getElementById("maintLogo");
+    if (logoEl && typeof APP_CFG !== "undefined" && APP_CFG && APP_CFG.logoThumbUrl) {
+      logoEl.src = APP_CFG.logoThumbUrl;
+    }
+
+    // Hentikan sesi aktif jika guru sebelumnya sudah masuk, lalu tampilkan layar pengumuman resmi
+    try { sessionStorage.removeItem("sman1cb_user_v2"); } catch (e) {}
+    if (typeof currentUser !== "undefined" && currentUser) {
+      currentUser = null;
+    }
+
+    ["loginView", "appLayout", "appTopbar", "sidebarBackdrop", "appLoading", "globalAlertWrap"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.classList.add("hidden");
+    });
+    maintEl.classList.remove("hidden");
+    return true;
+  }
+
+  // Jika status kembali AKTIF, sembunyikan layar maintenance dan pastikan layar login muncul bila belum masuk
+  if (!maintEl.classList.contains("hidden")) {
+    maintEl.classList.add("hidden");
+    const hasUser = (typeof currentUser !== "undefined" && Boolean(currentUser));
+    if (!hasUser) {
+      const loginEl = document.getElementById("loginView");
+      if (loginEl) loginEl.classList.remove("hidden");
+    }
+  }
+  return false;
+}
+
+async function checkSystemStatusNow(btnEl) {
+  const statusLbl = document.getElementById("maintCheckStatus");
+  if (statusLbl) statusLbl.textContent = "Memeriksa status sistem ke server...";
+  const runner = async () => {
+    try {
+      _lastMaintPingTs_ = Date.now();
+      const boot = await apiPost({ action: "bootstrap" });
+      if (boot && typeof APP_CFG !== "undefined" && APP_CFG) {
+        Object.assign(APP_CFG, boot);
+      }
+      const locked = applyMaintenanceGate_();
+      if (locked) {
+        if (statusLbl) {
+          const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+          statusLbl.textContent = `Sistem masih dalam Mode Maintenance (dicek pukul ${jam} WIB).`;
+        }
+      } else {
+        if (statusLbl) statusLbl.textContent = "✅ Sistem sudah aktif kembali! Memuat halaman login...";
+        // Bersihkan cache lokal bootstrap lama agar reload memuat konfigurasi AKTIF terbaru secara utuh
+        try {
+          Object.keys(localStorage).forEach(k => {
+            if (/boot|cfg/i.test(k) && /sman1cb|perangkat/i.test(k)) localStorage.removeItem(k);
+          });
+        } catch (e) {}
+        setTimeout(() => { window.location.reload(); }, 350);
+      }
+    } catch (err) {
+      if (statusLbl) statusLbl.textContent = "Gagal memeriksa status: " + cleanMaintenanceMsg_(err.message || String(err));
+    }
+  };
+  if (typeof withButtonLock === "function" && btnEl) {
+    return withButtonLock(btnEl, "⏳ Mengecek...", runner);
+  }
+  return runner();
+}
+
+(function installMaintenanceHooks_() {
+  if (typeof window.apiPost === "function" && !window._wrappedApiPostMaint122) {
+    const _baseApiPost = window.apiPost;
+    window.apiPost = async function(payload) {
+      const act = payload && payload.action;
+      if (act && act !== "bootstrap" && isSystemInMaintenance_()) {
+        applyMaintenanceGate_();
+        throw new Error(getMaintenanceMessage_());
+      }
+      try {
+        const res = await _baseApiPost(payload);
+        if (act === "bootstrap" && res && typeof APP_CFG !== "undefined" && APP_CFG) {
+          APP_CFG.statusSistem = res.statusSistem || "AKTIF";
+          APP_CFG.isMaintenance = Boolean(res.isMaintenance);
+          APP_CFG.pesanMaintenance = cleanMaintenanceMsg_(res.pesanMaintenance || "");
+          applyMaintenanceGate_();
+        }
+        return res;
+      } catch (err) {
+        const rawMsg = String((err && err.message) || err || "");
+        if ((err && err.maintenance) || /^\s*\[MAINTENANCE\]/i.test(rawMsg) || /ditutup sementara oleh admin kurikulum/i.test(rawMsg)) {
+          const cleanMsg = cleanMaintenanceMsg_(rawMsg);
+          if (typeof APP_CFG !== "undefined" && APP_CFG) {
+            APP_CFG.statusSistem = "NONAKTIF";
+            APP_CFG.isMaintenance = true;
+            if (cleanMsg) APP_CFG.pesanMaintenance = cleanMsg;
+          }
+          applyMaintenanceGate_();
+          throw new Error(cleanMsg || getMaintenanceMessage_());
+        }
+        throw err;
+      }
+    };
+    window._wrappedApiPostMaint122 = true;
+  }
+
+  if (typeof window.fetchFreshBootstrap === "function" && !window._wrappedBootMaint122) {
+    const _baseFetchBoot = window.fetchFreshBootstrap;
+    window.fetchFreshBootstrap = async function(force) {
+      const res = await _baseFetchBoot(force);
+      applyMaintenanceGate_();
+      return res;
+    };
+    window._wrappedBootMaint122 = true;
+  }
+
+  if (typeof window.doLogin === "function" && !window._wrappedDoLoginMaint122) {
+    const _baseDoLogin = window.doLogin;
+    window.doLogin = async function() {
+      if (isSystemInMaintenance_()) {
+        applyMaintenanceGate_();
+        return;
+      }
+      return _baseDoLogin.apply(this, arguments);
+    };
+    window._wrappedDoLoginMaint122 = true;
+  }
+
+  // Cek awal saat halaman dimuat + 1x sinkronisasi latar belakang ke server Apps Script
+  applyMaintenanceGate_();
+  setTimeout(function() {
+    if (typeof window.apiPost === "function") {
+      _lastMaintPingTs_ = Date.now();
+      window.apiPost({ action: "bootstrap" }).catch(function() {});
+    }
+  }, 1200);
+
+  // Saat guru kembali ke tab browser, cek status maksimal 1x per 30 detik agar hemat kuota server
+  document.addEventListener("visibilitychange", function() {
+    if (!document.hidden && typeof window.apiPost === "function" && (Date.now() - _lastMaintPingTs_ >= 30000)) {
+      _lastMaintPingTs_ = Date.now();
+      window.apiPost({ action: "bootstrap" }).catch(function() {});
+    }
+  });
 })();
 
 function renderDashboard() {
